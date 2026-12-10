@@ -246,7 +246,23 @@ def test_static_frontend_and_js_served_with_csp(tmp_path: Path) -> None:
         index_res = client.get("/")
         assert index_res.status_code == 200
         assert "text/html" in index_res.headers["content-type"]
-        assert "default-src 'self'" in index_res.headers["content-security-policy"]
+        csp_directives = [
+            part.strip()
+            for part in index_res.headers["content-security-policy"].split(";")
+            if part.strip()
+        ]
+        assert csp_directives == [
+            "default-src 'self'",
+            "script-src 'self'",
+            "connect-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+            "img-src 'self' data: blob:",
+            "style-src 'self' https://fonts.googleapis.com",
+            "font-src https://fonts.gstatic.com",
+        ]
         assert index_res.headers["x-content-type-options"] == "nosniff"
         assert index_res.headers["x-frame-options"] == "DENY"
         assert "permissions-policy" in index_res.headers

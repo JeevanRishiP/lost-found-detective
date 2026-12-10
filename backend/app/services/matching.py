@@ -33,8 +33,10 @@ def _clamp01(value: float) -> float:
 
 def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     """Compute cosine similarity clamped to [0.0, 1.0]."""
-    if not vec_a or not vec_b or len(vec_a) != len(vec_b):
+    if not vec_a or not vec_b:
         return 0.0
+    if len(vec_a) != len(vec_b):
+        raise ValueError("Vectors must have equal length.")
     dot = sum(a * b for a, b in zip(vec_a, vec_b, strict=True))
     norm_a = math.sqrt(sum(a * a for a in vec_a))
     norm_b = math.sqrt(sum(b * b for b in vec_b))

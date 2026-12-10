@@ -34,3 +34,6 @@ local_storage/
 # OS artifacts
 .DS_Store
 Thumbs.db
+
+# Local specification document
+MASTER_TECHNICAL_SPECIFICATION.md

@@ -33,6 +33,42 @@ class GeminiAIClient:
         self._embedding_model = embedding_model
         self._timeout_seconds = timeout_seconds
 
+    def _build_analyze_contents(
+        self,
+        *,
+        item_type: ItemType,
+        title: str,
+        description: str,
+        user_category: ItemCategory,
+        image_bytes: bytes | None,
+        image_mime_type: str | None,
+    ) -> list[str | types.Part]:
+        prompt = (
+            f"item_type: {item_type.value}\n"
+            f"user_selected_category: {user_category.value}\n"
+            f"title: {wrap_user_input(title)}\n"
+            f"description: {wrap_user_input(description)}"
+        )
+        contents: list[str | types.Part] = [prompt]
+        if image_bytes and image_mime_type:
+            contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime_type))
+        return contents
+
+    @staticmethod
+    def _normalize_analysis_result(
+        parsed: ItemAnalysisResult,
+        *,
+        item_type: ItemType,
+        image_bytes: bytes | None,
+    ) -> ItemAnalysisResult:
+        if item_type != ItemType.FOUND or image_bytes is None:
+            parsed.private_vault_traits = []
+        else:
+            parsed.private_vault_traits = parsed.private_vault_traits[:3]
+        if len(parsed.alt_text) > 140:
+            parsed.alt_text = parsed.alt_text[:137].rstrip() + "..."
+        return parsed
+
     async def analyze_item(
         self,
         *,
@@ -55,15 +91,14 @@ class GeminiAIClient:
             "into private_vault_traits and NEVER copy them into public_summary or alt_text.\n"
             "- If item_type is LOST or no image is attached, private_vault_traits MUST be empty []."
         )
-        prompt = (
-            f"item_type: {item_type.value}\n"
-            f"user_selected_category: {user_category.value}\n"
-            f"title: {wrap_user_input(title)}\n"
-            f"description: {wrap_user_input(description)}"
+        contents = self._build_analyze_contents(
+            item_type=item_type,
+            title=title,
+            description=description,
+            user_category=user_category,
+            image_bytes=image_bytes,
+            image_mime_type=image_mime_type,
         )
-        contents: list[str | types.Part] = [prompt]
-        if image_bytes and image_mime_type:
-            contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime_type))
 
         async def _call() -> ItemAnalysisResult:
             response = await self._client.aio.models.generate_content(
@@ -77,13 +112,9 @@ class GeminiAIClient:
                 ),
             )
             parsed = ItemAnalysisResult.model_validate_json(response.text or "{}")
-            if item_type != ItemType.FOUND or image_bytes is None:
-                parsed.private_vault_traits = []
-            else:
-                parsed.private_vault_traits = parsed.private_vault_traits[:3]
-            if len(parsed.alt_text) > 140:
-                parsed.alt_text = parsed.alt_text[:137].rstrip() + "..."
-            return parsed
+            return self._normalize_analysis_result(
+                parsed, item_type=item_type, image_bytes=image_bytes
+            )
 
         return await run_with_timeout_and_retry(
             _call, timeout_seconds=self._timeout_seconds, retries=1

@@ -55,6 +55,13 @@ class BadRequestError(AppError):
         )
 
 
+class InvalidImageError(BadRequestError):
+    """HTTP 400 invalid, corrupt, or oversized-dimension uploaded image."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail=detail, title="Invalid Image")
+
+
 class ForbiddenError(AppError):
     """HTTP 403 ownership or authorization failure."""
 

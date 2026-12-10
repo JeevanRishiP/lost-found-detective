@@ -5,6 +5,7 @@ import pytest
 from app.core.config import Settings
 from app.core.errors import RateLimitExceededError
 from app.core.security import (
+    SECURITY_HEADERS,
     SlidingWindowRateLimiter,
     generate_pin,
     generate_salt,
@@ -87,3 +88,20 @@ def test_sliding_window_rate_limiter() -> None:
 def test_prod_requires_handover_pepper() -> None:
     with pytest.raises(ValueError, match="HANDOVER_PEPPER"):
         Settings(ENV="prod", HANDOVER_PEPPER="")
+
+
+def test_security_headers_csp_directives() -> None:
+    csp = SECURITY_HEADERS["Content-Security-Policy"]
+    directives = [part.strip() for part in csp.split(";") if part.strip()]
+    assert directives == [
+        "default-src 'self'",
+        "script-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "img-src 'self' data: blob:",
+        "style-src 'self' https://fonts.googleapis.com",
+        "font-src https://fonts.gstatic.com",
+    ]

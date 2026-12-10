@@ -5,7 +5,7 @@ import io
 import pytest
 from PIL import Image
 
-from app.core.errors import BadRequestError, PayloadTooLargeError
+from app.core.errors import BadRequestError, InvalidImageError, PayloadTooLargeError
 from app.services.image_guard import MAX_IMAGE_BYTES, sanitize_image
 from tests.conftest import make_png_bytes
 
@@ -57,3 +57,31 @@ def test_sanitize_image_rejects_invalid_magic_or_corrupt_bytes_400(bad_bytes: by
     with pytest.raises(BadRequestError) as exc_info:
         sanitize_image(bad_bytes)
     assert exc_info.value.status_code == 400
+
+
+def test_sanitize_image_rejects_decompression_bombs_and_truncated_jpeg(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    img = Image.new("RGB", (200, 200), color=(30, 120, 200))
+    jpeg_buf = io.BytesIO()
+    img.save(jpeg_buf, format="JPEG")
+    valid_jpeg = jpeg_buf.getvalue()
+
+    # 1x..2x MAX_IMAGE_PIXELS triggers DecompressionBombWarning -> InvalidImageError (400)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 30_000)
+    with pytest.raises(InvalidImageError) as warn_exc:
+        sanitize_image(valid_jpeg)
+    assert warn_exc.value.status_code == 400
+
+    # >2x MAX_IMAGE_PIXELS triggers DecompressionBombError -> InvalidImageError (400)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10_000)
+    with pytest.raises(InvalidImageError) as err_exc:
+        sanitize_image(valid_jpeg)
+    assert err_exc.value.status_code == 400
+
+    # Truncated JPEG triggers OSError -> InvalidImageError (400)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 25_000_000)
+    truncated_jpeg = valid_jpeg[: len(valid_jpeg) // 2]
+    with pytest.raises(InvalidImageError) as trunc_exc:
+        sanitize_image(truncated_jpeg)
+    assert trunc_exc.value.status_code == 400

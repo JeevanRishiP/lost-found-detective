@@ -125,6 +125,10 @@ def test_stage2_score_math_and_attribute_renormalization(base_timestamp) -> None
     assert cosine_similarity([1.0, 0.0], [1.0, 0.0]) == pytest.approx(1.0)
     assert cosine_similarity([1.0, 0.0], [-1.0, 0.0]) == pytest.approx(0.0)
     assert cosine_similarity([], [1.0]) == pytest.approx(0.0)
+    assert cosine_similarity([0.0, 0.0], [1.0, 0.0]) == pytest.approx(0.0)
+    assert cosine_similarity([1.0, 0.0], [0.0, 0.0]) == pytest.approx(0.0)
+    with pytest.raises(ValueError, match="equal length"):
+        cosine_similarity([1.0, 0.0], [1.0, 0.0, 0.0])
 
     # Color matches (0.45) and brand mismatches (0.35) -> 0.45 / 0.80 = 0.5625
     attr_partial = attribute_similarity(

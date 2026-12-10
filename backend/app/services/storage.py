@@ -28,6 +28,8 @@ class LocalStorageService:
         self._base_dir.mkdir(parents=True, exist_ok=True)
 
     def _safe_path(self, key: str) -> Path:
+        if not key or "\\" in key or "\x00" in key:
+            raise BadRequestError("Invalid storage key.")
         posix = PurePosixPath(key)
         if posix.is_absolute() or ".." in posix.parts or not posix.parts:
             raise BadRequestError("Invalid storage key.")

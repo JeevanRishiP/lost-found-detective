@@ -159,6 +159,30 @@ def _tokenize(text: str) -> list[str]:
 class FakeAIClient:
     """Fast deterministic AI implementation used in tests and keyless local development."""
 
+    def _infer_category(self, combined: str, user_category: ItemCategory) -> ItemCategory:
+        if user_category != ItemCategory.OTHER:
+            return user_category
+        for candidate_cat, keywords in _CATEGORY_KEYWORDS:
+            if any(kw in combined for kw in keywords):
+                return candidate_cat
+        return user_category
+
+    def _default_found_traits(
+        self, item_type: ItemType, image_bytes: bytes | None
+    ) -> list[ExtractedTrait]:
+        if item_type != ItemType.FOUND or image_bytes is None:
+            return []
+        return [
+            ExtractedTrait(
+                kind="STICKER",
+                description="Small silver star decal near the lower corner",
+            ),
+            ExtractedTrait(
+                kind="SCRATCH",
+                description="Fine diagonal scuff mark along the outer edge",
+            ),
+        ]
+
     async def analyze_item(
         self,
         *,
@@ -171,13 +195,7 @@ class FakeAIClient:
     ) -> ItemAnalysisResult:
         _ = image_mime_type
         combined = f"{title} {description}".lower()
-
-        category = user_category
-        if category == ItemCategory.OTHER:
-            for candidate_cat, keywords in _CATEGORY_KEYWORDS:
-                if any(kw in combined for kw in keywords):
-                    category = candidate_cat
-                    break
+        category = self._infer_category(combined, user_category)
 
         primary_color = next((c for c in _COLORS if re.search(rf"\b{c}\b", combined)), "unknown")
         brand = next((b for b in _BRANDS if b.lower() in combined), None)
@@ -189,19 +207,6 @@ class FakeAIClient:
             summary = summary[:347].rstrip() + "..."
         alt_text = f"Photo of {primary_color} {clean_title}"[:140]
 
-        traits: list[ExtractedTrait] = []
-        if item_type == ItemType.FOUND and image_bytes is not None:
-            traits = [
-                ExtractedTrait(
-                    kind="STICKER",
-                    description="Small silver star decal near the lower corner",
-                ),
-                ExtractedTrait(
-                    kind="SCRATCH",
-                    description="Fine diagonal scuff mark along the outer edge",
-                ),
-            ]
-
         return ItemAnalysisResult(
             category=category,
             attributes=ItemAttributes(
@@ -211,7 +216,7 @@ class FakeAIClient:
             ),
             public_summary=summary,
             alt_text=alt_text,
-            private_vault_traits=traits,
+            private_vault_traits=self._default_found_traits(item_type, image_bytes),
         )
 
     async def embed(self, text: str) -> list[float]:

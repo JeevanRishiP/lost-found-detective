@@ -1,8 +1,13 @@
 """Unit tests for Haversine, fallback geocoder, and Google Maps geocoder."""
 
+from pathlib import Path
+
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from app.core.config import Settings
+from app.main import create_app
 from app.schemas.common import GeoPoint
 from app.services.geo import FallbackGeoService, GoogleMapsGeoService, haversine_km
 
@@ -63,3 +68,21 @@ async def test_google_maps_geo_service_success_and_fallback() -> None:
 
         zone = await service.suggest_safe_zone(fallback_point)
         assert zone.name == "Main Library Reception"
+
+
+def test_lifespan_shares_and_closes_google_maps_http_client(tmp_path: Path) -> None:
+    app = create_app(
+        Settings(
+            ENV="test",
+            GOOGLE_MAPS_API_KEY="test-maps-key",
+            LOCAL_STORAGE_DIR=str(tmp_path / "storage"),
+            HANDOVER_PEPPER="geo-lifespan-pepper",
+        )
+    )
+    with TestClient(app):
+        container = app.state.container
+        assert isinstance(container.geo, GoogleMapsGeoService)
+        assert container.geo._client is container.http_client
+        assert container.http_client.is_closed is False
+
+    assert app.state.container.http_client.is_closed is True
