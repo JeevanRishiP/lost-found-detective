@@ -1,10 +1,20 @@
 """Application settings loaded from environment variables."""
 
+import os
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_local_storage_dir() -> str:
+    """Return default writable local storage path, preferring temp dir on Vercel."""
+    if os.getenv("VERCEL"):
+        return str(Path(tempfile.gettempdir()) / "lost-found-storage")
+    return "/tmp/lost_found_storage"
 
 
 class Settings(BaseSettings):
@@ -39,7 +49,7 @@ class Settings(BaseSettings):
     MATCH_THRESHOLD: float = Field(default=0.70, ge=0.0, le=1.0)
     AI_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=120.0)
     HANDOVER_TTL_HOURS: int = Field(default=48, ge=1, le=168)
-    LOCAL_STORAGE_DIR: str = "/tmp/lost_found_storage"
+    LOCAL_STORAGE_DIR: str = Field(default_factory=_default_local_storage_dir)
     LOG_LEVEL: str = "INFO"
 
     @model_validator(mode="after")

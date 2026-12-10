@@ -1,6 +1,8 @@
 """Object storage adapters (Local filesystem for dev/test, Cloud Storage for prod)."""
 
 import asyncio
+import os
+import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
@@ -20,12 +22,28 @@ class StorageService(Protocol):
     async def delete(self, key: str) -> bool: ...
 
 
+def _resolve_local_storage_dir(base_dir: str | Path | None) -> Path:
+    """Resolve a writable local storage directory, falling back to temp storage."""
+    fallback_dir = Path(tempfile.gettempdir()) / "lost-found-storage"
+    if base_dir is None or os.getenv("VERCEL"):
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        return fallback_dir.resolve()
+    candidate = Path(base_dir)
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        if not os.access(candidate, os.W_OK):
+            raise PermissionError(f"Storage directory is not writable: {candidate}")
+        return candidate.resolve()
+    except OSError:
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        return fallback_dir.resolve()
+
+
 class LocalStorageService:
     """Local directory image store for dev/test without Cloud Storage."""
 
-    def __init__(self, base_dir: str | Path) -> None:
-        self._base_dir = Path(base_dir).resolve()
-        self._base_dir.mkdir(parents=True, exist_ok=True)
+    def __init__(self, base_dir: str | Path | None = None) -> None:
+        self._base_dir = _resolve_local_storage_dir(base_dir)
 
     def _safe_path(self, key: str) -> Path:
         if not key or "\\" in key or "\x00" in key:

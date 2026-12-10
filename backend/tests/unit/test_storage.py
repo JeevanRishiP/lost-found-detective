@@ -1,12 +1,15 @@
 """Unit tests for local and GCS storage service safety and round-trip."""
 
+import errno
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from google.api_core.exceptions import NotFound as GCSNotFound
 
+from app.core.config import Settings
 from app.core.errors import BadRequestError
 from app.services.storage import GCSStorageService, LocalStorageService
 
@@ -59,3 +62,37 @@ async def test_gcs_storage_service_with_mock_client() -> None:
     blob.delete.side_effect = GCSNotFound("missing")
     assert await gcs.get_bytes("items/missing.webp") is None
     await gcs.delete("items/missing.webp")
+
+
+async def test_local_storage_defaults_to_temp_on_vercel_or_unwritable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    expected_fallback = (Path(tempfile.gettempdir()) / "lost-found-storage").resolve()
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    default_store = LocalStorageService()
+    assert default_store._base_dir == expected_fallback
+    default_dir = Settings(ENV="dev").LOCAL_STORAGE_DIR
+    assert default_dir == "/tmp/lost_found_storage"
+
+    monkeypatch.setenv("VERCEL", "1")
+    vercel_store = LocalStorageService(tmp_path / "ignored-on-vercel")
+    assert vercel_store._base_dir == expected_fallback
+    expected_vercel_dir = str(Path(tempfile.gettempdir()) / "lost-found-storage")
+    vercel_dir = Settings(ENV="dev").LOCAL_STORAGE_DIR
+    assert vercel_dir == expected_vercel_dir
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    readonly_dir = tmp_path / "readonly"
+    readonly_dir.mkdir()
+    with patch("app.services.storage.os.access", return_value=False):
+        unwritable_store = LocalStorageService(readonly_dir)
+        assert unwritable_store._base_dir == expected_fallback
+
+    with patch.object(
+        Path,
+        "mkdir",
+        side_effect=[OSError(errno.EROFS, "Read-only file system"), None],
+    ):
+        rofs_store = LocalStorageService("/read-only/lost-found")
+        assert rofs_store._base_dir == expected_fallback

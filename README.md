@@ -95,3 +95,14 @@ gcloud run deploy lost-found-detective \
 ```
 
 > For production hardening on Google Cloud, bind `GEMINI_API_KEY` and `HANDOVER_PEPPER` via `--set-secrets` from Secret Manager and set `ALLOWED_ORIGINS` to your deployed Cloud Run URL.
+
+### Vercel Deployment
+
+Deploy directly as a FastAPI project on Vercel by setting the **Root Directory** to `backend` (using `backend/.python-version` `3.12`, `backend/vercel.json`, `backend/pyproject.toml`, `backend/uv.lock`, and top-level `app` in `backend/app/main.py`):
+
+- `ENV=prod`
+- `USE_FIRESTORE=false`
+- `GEMINI_API_KEY` (your Gemini API key)
+- `HANDOVER_PEPPER` (64-character hex secret)
+
+When `VERCEL` is set (or the configured storage path is not writable), `LocalStorageService` automatically falls back to `/tmp/lost-found-storage` via `tempfile.gettempdir()`.
