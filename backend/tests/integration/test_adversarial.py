@@ -23,6 +23,7 @@ def _setup_pair(client: TestClient) -> tuple[str, str, str]:
             "location_label": "Science Hall",
             "event_timestamp": (now - timedelta(hours=1)).isoformat(),
             "private_note": "Red climbing carabiner clipped to top loop",
+            "consent": "true",
         },
     ).json()["item"]
 
@@ -36,6 +37,7 @@ def _setup_pair(client: TestClient) -> tuple[str, str, str]:
             "category": "BAG",
             "location_label": "Science Hall",
             "event_timestamp": (now - timedelta(hours=2)).isoformat(),
+            "consent": "true",
         },
     ).json()
     match_id = lost["matches"][0]["id"]

@@ -80,6 +80,7 @@ async def seed_demo_data(container: ContainerDep) -> DemoSeedResponse:
             location_label="Main Library",
             event_timestamp=now - timedelta(hours=1),
             private_note="Yellow smiley sticker inside the lid and initials A.C. on zipper tag",
+            consent=True,
         ),
         ItemCreateRequest(
             type=ItemType.FOUND,
@@ -93,6 +94,7 @@ async def seed_demo_data(container: ContainerDep) -> DemoSeedResponse:
             location_label="Student Union",
             event_timestamp=now - timedelta(minutes=30),
             private_note="Green campus library card and a folded metro pass in the inner slot",
+            consent=True,
         ),
         ItemCreateRequest(
             type=ItemType.LOST,
@@ -105,6 +107,7 @@ async def seed_demo_data(container: ContainerDep) -> DemoSeedResponse:
             category=ItemCategory.ELECTRONICS,
             location_label="Main Library",
             event_timestamp=now - timedelta(hours=2),
+            consent=True,
         ),
         ItemCreateRequest(
             type=ItemType.LOST,
@@ -117,6 +120,7 @@ async def seed_demo_data(container: ContainerDep) -> DemoSeedResponse:
             category=ItemCategory.WALLET_ID,
             location_label="Student Union",
             event_timestamp=now - timedelta(minutes=90),
+            consent=True,
         ),
     ]
 

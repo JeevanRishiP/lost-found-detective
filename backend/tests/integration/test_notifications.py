@@ -27,6 +27,7 @@ def test_notifications_list_filter_and_mark_read(tmp_path: Path) -> None:
                 "category": "JEWELRY_WATCH",
                 "location_label": "Cafeteria",
                 "event_timestamp": datetime.now(UTC).isoformat(),
+                "consent": "true",
             },
         )
         assert res.status_code == 201

@@ -72,6 +72,9 @@ class InMemoryRepository:
         self._items[item_id] = updated
         return updated.model_copy(deep=True)
 
+    async def delete_item(self, item_id: str) -> bool:
+        return self._items.pop(item_id, None) is not None
+
     async def save_match(self, match: MatchRecord) -> MatchRecord:
         stored = match.model_copy(deep=True)
         self._matches[stored.id] = stored

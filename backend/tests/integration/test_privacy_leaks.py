@@ -66,6 +66,7 @@ def test_all_http_responses_never_leak_private_fields_or_vault_traits(tmp_path: 
                 "location_label": "Main Library",
                 "event_timestamp": (now - timedelta(hours=1)).isoformat(),
                 "private_note": "secret-cobalt-dragonfly-99 engraved under headband",
+                "consent": "true",
             },
             files={"image": ("item.png", png_bytes, "image/png")},
         )
@@ -83,6 +84,7 @@ def test_all_http_responses_never_leak_private_fields_or_vault_traits(tmp_path: 
                 "category": "ELECTRONICS",
                 "location_label": "Main Library",
                 "event_timestamp": (now - timedelta(hours=2)).isoformat(),
+                "consent": "true",
             },
         )
         assert lost_res.status_code == 201
@@ -137,3 +139,27 @@ def test_all_http_responses_never_leak_private_fields_or_vault_traits(tmp_path: 
             notif_res = client.get("/api/v1/notifications", params={"user_id": uid})
             assert notif_res.status_code == 200
             _walk_and_assert_clean(notif_res.json(), f"GET /notifications {uid}")
+
+        erasable = client.post(
+            "/api/v1/items",
+            data={
+                "type": "FOUND",
+                "reporter_id": "finder-leak-check",
+                "title": "Silver Keyring",
+                "description": "Found a silver keyring near Main Library entrance desk.",
+                "category": "KEYS",
+                "location_label": "Main Library",
+                "event_timestamp": (now - timedelta(minutes=15)).isoformat(),
+                "private_note": "secret-cobalt-dragonfly-99 tag on keyring",
+                "consent": "true",
+            },
+            files={"image": ("key.png", png_bytes, "image/png")},
+        )
+        assert erasable.status_code == 201
+        erasable_id = erasable.json()["item"]["id"]
+        delete_res = client.delete(
+            f"/api/v1/items/{erasable_id}",
+            headers={"X-Reporter-ID": "finder-leak-check"},
+        )
+        assert delete_res.status_code == 200
+        _walk_and_assert_clean(delete_res.json(), "DELETE /items/{id}")

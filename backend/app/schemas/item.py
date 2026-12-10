@@ -47,6 +47,14 @@ class ItemCreateRequest(BaseModel):
     location_label: str
     event_timestamp: datetime
     private_note: str | None = Field(default=None, max_length=300)
+    consent: bool = False
+
+    @field_validator("consent")
+    @classmethod
+    def _check_consent(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Consent is required to process this report.")
+        return value
 
     @field_validator("reporter_id")
     @classmethod
@@ -184,3 +192,11 @@ class ItemListResponse(BaseModel):
 
     items: list[PublicItemResponse]
     meta: PaginationMeta
+
+
+class ItemDeleteResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    deleted: bool
+    item_id: str
+    image_deleted: bool

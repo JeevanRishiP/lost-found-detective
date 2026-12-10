@@ -90,6 +90,9 @@ def test_html_accessibility_and_csp_hygiene(filename: str) -> None:
 
     if filename == "index.html":
         assert inspector.controls, "Expected form controls in index.html"
+        assert "consent" in inspector.labels_for
+        assert 'id="consent"' in html_text
+        assert 'href="#privacy"' in html_text
         assert inspector.status_live_modes == ["polite"]
         assert inspector.alert_live_modes == ["assertive"]
     else:
@@ -123,6 +126,7 @@ def test_css_and_js_wcag_and_csp_compliance() -> None:
         "insertAdjacentHTML",
         "eval(",
         "new Function",
+        "confirm(",
     )
     js_files = sorted(_JS_DIR.glob("*.js"))
     assert {p.name for p in js_files} >= {"api.js", "dom.js", "views.js", "views_info.js", "app.js"}
@@ -138,5 +142,7 @@ def test_css_and_js_wcag_and_csp_compliance() -> None:
             )
 
     assert "renderNotFoundView" in combined_js
+    assert "renderPrivacyView" in combined_js
+    assert '"privacy"' in combined_js
     assert "Page not found" in combined_js
     assert "#report" in combined_js

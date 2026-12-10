@@ -61,6 +61,7 @@ def test_full_end_to_end_recovery_flow(tmp_path: Path) -> None:
                 "location_label": "Main Library",
                 "event_timestamp": (now - timedelta(hours=1)).isoformat(),
                 "private_note": "Yellow lightning bolt sticker and initials M.K. inside",
+                "consent": "true",
             },
             files={"image": ("headphones.png", png_bytes, "image/png")},
         )
@@ -88,6 +89,7 @@ def test_full_end_to_end_recovery_flow(tmp_path: Path) -> None:
                 "category": "ELECTRONICS",
                 "location_label": "Main Library",
                 "event_timestamp": (now - timedelta(hours=2)).isoformat(),
+                "consent": "true",
             },
         )
         assert lost_resp.status_code == 201

@@ -345,6 +345,27 @@ select[aria-invalid="true"] {
   margin: 0;
 }
 
+.checkbox-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+
+.checkbox-option input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0.125rem 0 0;
+  accent-color: var(--ink);
+}
+
+input[type="checkbox"][aria-invalid="true"] {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
 .field-help {
   margin: 0;
   font-size: 0.875rem;
@@ -401,6 +422,23 @@ select[aria-invalid="true"] {
 .btn-secondary {
   background: var(--surface);
   color: var(--ink);
+}
+
+.btn-danger {
+  background: var(--surface);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.confirm-panel {
+  margin-top: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 2px solid var(--danger);
+  background: var(--canvas);
+}
+
+.privacy-section {
+  margin-bottom: 1.25rem;
 }
 
 .form-actions,

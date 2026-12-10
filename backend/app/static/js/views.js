@@ -62,7 +62,48 @@ export function renderReportResult(container, item, matches, userId) {
   container.hidden = false;
 }
 
-export function renderItemsView(container, items, onRefresh) {
+function buildItemRow(item, userId, onDelete) {
+  const kids = [
+    el("div", { className: "row-head" }, [
+      el("h3", { className: "row-title", text: item.title }),
+      el("span", { className: "status-tag", text: `${item.type} · ${item.status}` }),
+    ]),
+    el("p", { className: "mono-meta", text: `${item.location_label} · ${formatTime(item.event_timestamp)}` }),
+    el("p", { text: item.public_summary }),
+  ];
+  if (item.has_image && item.image_url) {
+    kids.push(el("img", { className: "item-thumb", src: item.image_url, alt: item.alt_text }));
+  }
+
+  const actions = [el("a", { className: "btn btn-secondary", href: `#matches/${item.id}`, text: "View matches" })];
+  let confirmPanel = null;
+  if (item.reporter_id === userId && onDelete) {
+    const deleteTrigger = el("button", { className: "btn btn-danger", type: "button", text: "Delete item" });
+    const cancelBtn = el("button", { className: "btn btn-secondary", type: "button", text: "Cancel" });
+    const confirmBtn = el("button", { className: "btn btn-danger", type: "button", text: "Delete" });
+    confirmPanel = el("div", { className: "confirm-panel", hidden: true }, [
+      el("p", { text: `Delete '${item.title}'? This cannot be undone.` }),
+      el("div", { className: "row-actions" }, [cancelBtn, confirmBtn]),
+    ]);
+    deleteTrigger.addEventListener("click", () => {
+      confirmPanel.hidden = false;
+      cancelBtn.focus();
+    });
+    cancelBtn.addEventListener("click", () => {
+      confirmPanel.hidden = true;
+      deleteTrigger.focus();
+    });
+    confirmBtn.addEventListener("click", () =>
+      onDelete(item, confirmBtn, cancelBtn, confirmPanel, deleteTrigger),
+    );
+    actions.push(deleteTrigger);
+  }
+  kids.push(el("div", { className: "row-actions" }, actions));
+  if (confirmPanel) kids.push(confirmPanel);
+  return el("li", { className: "list-row" }, kids);
+}
+
+export function renderItemsView(container, items, userId, onRefresh, onDelete) {
   const refreshBtn = el("button", { className: "btn btn-secondary", type: "button", text: "Refresh" });
   refreshBtn.addEventListener("click", onRefresh);
   const { heading, header } = makeViewHeader("heading-items", "My items", refreshBtn);
@@ -76,23 +117,7 @@ export function renderItemsView(container, items, onRefresh) {
     return heading;
   }
 
-  const list = el("ul", { className: "list-stack" }, items.map((item) => {
-    const kids = [
-      el("div", { className: "row-head" }, [
-        el("h3", { className: "row-title", text: item.title }),
-        el("span", { className: "status-tag", text: `${item.type} · ${item.status}` }),
-      ]),
-      el("p", { className: "mono-meta", text: `${item.location_label} · ${formatTime(item.event_timestamp)}` }),
-      el("p", { text: item.public_summary }),
-    ];
-    if (item.has_image && item.image_url) {
-      kids.push(el("img", { className: "item-thumb", src: item.image_url, alt: item.alt_text }));
-    }
-    kids.push(el("div", { className: "row-actions" }, [
-      el("a", { className: "btn btn-secondary", href: `#matches/${item.id}`, text: "View matches" }),
-    ]));
-    return el("li", { className: "list-row" }, kids);
-  }));
+  const list = el("ul", { className: "list-stack" }, items.map((item) => buildItemRow(item, userId, onDelete)));
   container.append(list);
   return heading;
 }

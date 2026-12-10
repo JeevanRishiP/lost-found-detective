@@ -52,6 +52,7 @@ def test_ai_failure_falls_back_gracefully_and_records_fallback_events(tmp_path: 
                 "location_label": "Engineering Building",
                 "event_timestamp": (now - timedelta(hours=1)).isoformat(),
                 "private_note": "Sticker of a mountain peak on base",
+                "consent": "true",
             },
         )
         assert found.status_code == 201
@@ -66,6 +67,7 @@ def test_ai_failure_falls_back_gracefully_and_records_fallback_events(tmp_path: 
                 "category": "OTHER",
                 "location_label": "Engineering Building",
                 "event_timestamp": (now - timedelta(hours=2)).isoformat(),
+                "consent": "true",
             },
         )
         assert lost.status_code == 201
@@ -129,6 +131,7 @@ def test_items_filtering_pagination_and_validation_errors(tmp_path: Path) -> Non
                 "description": "Testing future timestamp rejection in validation.",
                 "location_label": "Main Library",
                 "event_timestamp": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+                "consent": "true",
             },
         )
         assert future_res.status_code == 422
@@ -146,6 +149,7 @@ def test_items_filtering_pagination_and_validation_errors(tmp_path: Path) -> Non
                 "location_label": "Main Library",
                 "event_timestamp": datetime.now(UTC).isoformat(),
                 "private_note": "Should not be allowed",
+                "consent": "true",
             },
         )
         assert bad_note.status_code == 422

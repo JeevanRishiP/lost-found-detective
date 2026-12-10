@@ -117,6 +117,15 @@ export async function getItemMatches(itemId) {
   return request(`/api/v1/items/${encodeURIComponent(itemId)}/matches`);
 }
 
+export async function deleteItem(itemId, reporterId) {
+  const data = await request(`/api/v1/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE",
+    headers: { "X-Reporter-ID": reporterId },
+  });
+  invalidateItemsCache(reporterId);
+  return data;
+}
+
 export async function startVerification(matchId, claimantId) {
   return request(`/api/v1/matches/${encodeURIComponent(matchId)}/verify/start`, {
     method: "POST",

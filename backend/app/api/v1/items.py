@@ -1,26 +1,48 @@
 """Item reporting, listing, retrieval, image streaming, and match discovery endpoints."""
 
 import io
-from datetime import datetime
+import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from app.agents.matcher_agent import to_match_response
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, ForbiddenError, NotFoundError
+from app.core.logging import get_logger
 from app.dependencies import ContainerDep, enforce_rate_limit
-from app.schemas.common import ItemCategory, ItemStatus, ItemType, PaginationMeta
+from app.schemas.common import (
+    ItemCategory,
+    ItemStatus,
+    ItemType,
+    MatchStatus,
+    NotificationType,
+    PaginationMeta,
+)
 from app.schemas.item import (
+    InternalItem,
     ItemCreateRequest,
+    ItemDeleteResponse,
     ItemListResponse,
     PublicItemResponse,
 )
 from app.schemas.match import ItemCreateResponse, MatchResponse
+from app.schemas.notification import NotificationRecord
 from app.services.image_guard import MAX_IMAGE_BYTES
+from app.services.state_machine import transition_item_status, transition_match_status
 
+logger = get_logger(__name__)
 router = APIRouter(prefix="/items", tags=["items"])
+
+_ACTIVE_ERASURE_BLOCK_STATUSES = frozenset(
+    {
+        MatchStatus.VERIFYING,
+        MatchStatus.VERIFIED,
+        MatchStatus.HANDOVER_SCHEDULED,
+    }
+)
 
 
 @router.post(
@@ -39,6 +61,7 @@ async def create_item(
     event_timestamp: Annotated[datetime, Form()],
     category: Annotated[ItemCategory, Form()] = ItemCategory.OTHER,
     private_note: Annotated[str | None, Form()] = None,
+    consent: Annotated[str | None, Form()] = None,
     image: Annotated[UploadFile | None, File()] = None,
 ) -> ItemCreateResponse:
     """Report a LOST or FOUND item and run IntakeAgent + MatcherAgent inline."""
@@ -52,12 +75,13 @@ async def create_item(
             location_label=location_label,
             event_timestamp=event_timestamp,
             private_note=private_note,
+            consent=(consent == "true"),
         )
     except ValidationError as exc:
         field_errors = [
             {
                 "field": ".".join(str(part) for part in err.get("loc", ())) or "request",
-                "message": str(err.get("msg", "Invalid value")),
+                "message": str(err.get("msg", "Invalid value")).removeprefix("Value error, "),
             }
             for err in exc.errors()
         ]
@@ -148,3 +172,82 @@ async def get_item_matches(item_id: str, container: ContainerDep) -> list[MatchR
             continue
         responses.append(to_match_response(match, lost_item=lost_item, found_item=found_item))
     return responses
+
+
+async def _withdraw_pending_matches(container: ContainerDep, item: InternalItem) -> None:
+    matches = await container.repo.list_matches_for_item(item.id)
+    for match in matches:
+        if match.status in _ACTIVE_ERASURE_BLOCK_STATUSES:
+            raise ConflictError(
+                "This item is in an active ownership check or handover. "
+                "Finish or wait for it to expire before deleting."
+            )
+
+    now = datetime.now(UTC)
+    for match in matches:
+        if match.status != MatchStatus.PENDING:
+            continue
+        rejected = transition_match_status(match.status, MatchStatus.REJECTED)
+        await container.repo.update_match_status(match.id, rejected)
+
+        other_id = match.found_item_id if match.lost_item_id == item.id else match.lost_item_id
+        other_item = await container.repo.get_item(other_id)
+        if other_item is None:
+            continue
+
+        if other_item.status == ItemStatus.MATCHED:
+            related = await container.repo.list_matches_for_item(other_item.id)
+            has_other_active = any(
+                m.id != match.id and m.status not in {MatchStatus.REJECTED, MatchStatus.RECOVERED}
+                for m in related
+            )
+            if not has_other_active:
+                reopened = transition_item_status(other_item.status, ItemStatus.OPEN)
+                await container.repo.update_item_status(other_item.id, reopened)
+
+        await container.repo.save_notification(
+            NotificationRecord(
+                id=str(uuid.uuid4()),
+                user_id=other_item.reporter_id,
+                type=NotificationType.MATCH_WITHDRAWN,
+                title="Match withdrawn",
+                message=(
+                    f"A candidate match for '{other_item.title}' was withdrawn "
+                    "because the other report was deleted."
+                ),
+                item_id=other_item.id,
+                match_id=match.id,
+                read=False,
+                created_at=now,
+            )
+        )
+
+
+@router.delete("/{item_id}", response_model=ItemDeleteResponse)
+async def delete_item(
+    item_id: str,
+    response: Response,
+    container: ContainerDep,
+    x_reporter_id: Annotated[str, Header(alias="X-Reporter-ID", min_length=1)],
+) -> ItemDeleteResponse:
+    """Erase an item, its embedding, and its stored photo when owned by the reporter."""
+    item = await container.repo.get_item(item_id)
+    if item is None:
+        raise NotFoundError(f"Item '{item_id}' not found.")
+    if x_reporter_id.strip() != item.reporter_id:
+        raise ForbiddenError("Only the reporter of this item can delete it.")
+
+    await _withdraw_pending_matches(container, item)
+
+    image_deleted = False
+    if item.image_key is not None:
+        deleted_result = await container.storage.delete(item.image_key)
+        image_deleted = True if deleted_result is None else bool(deleted_result)
+
+    await container.repo.delete_item(item.id)
+    logger.info(
+        "item_erased",
+        extra={"event": "item_erased", "item_id": item.id, "image_deleted": image_deleted},
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return ItemDeleteResponse(deleted=True, item_id=item.id, image_deleted=image_deleted)

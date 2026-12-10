@@ -85,6 +85,9 @@ class _FakeDocRef:
             raise KeyError(self._doc_id)
         self._store[self._doc_id].update(fields)
 
+    async def delete(self) -> None:
+        self._store.pop(self._doc_id, None)
+
 
 class _FakeCollection(_FakeQuery):
     def document(self, doc_id: str) -> _FakeDocRef:
@@ -160,6 +163,10 @@ async def test_firestore_repo_crud_and_single_field_queries(base_timestamp: date
     assert updated.status == ItemStatus.MATCHED
     with pytest.raises(NotFoundError):
         await repo.update_item_status("missing", ItemStatus.MATCHED)
+
+    assert await repo.delete_item("l1") is True
+    assert await repo.get_item("l1") is None
+    assert await repo.delete_item("l1") is False
 
 
 async def test_firestore_repo_match_verify_handover_notif_events(base_timestamp: datetime) -> None:

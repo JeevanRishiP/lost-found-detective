@@ -5,7 +5,7 @@
 import * as api from "./api.js";
 import * as dom from "./dom.js";
 import * as views from "./views.js";
-import { renderNotFoundView } from "./views_info.js";
+import { renderNotFoundView, renderPrivacyView } from "./views_info.js";
 
 const { $, setStatus, clearAlert, setFieldError } = dom;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -88,10 +88,34 @@ async function navigate(focusHeading = true) {
       document.title = "My items — Lost & Found Detective";
       const items = await api.listMyItems(userId);
       viewDyn.replaceChildren();
-      heading = views.renderItemsView(viewDyn, items, async () => {
-        await api.listMyItems(userId, true);
-        navigate();
-      });
+      heading = views.renderItemsView(
+        viewDyn,
+        items,
+        userId,
+        async () => {
+          await api.listMyItems(userId, true);
+          navigate();
+        },
+        async (item, confirmBtn, cancelBtn, confirmPanel, deleteTrigger) => {
+          clearAlert();
+          confirmBtn.disabled = true;
+          cancelBtn.disabled = true;
+          confirmBtn.textContent = "Deleting…";
+          try {
+            await api.deleteItem(item.id, userId);
+            setStatus(`Deleted '${item.title}'.`);
+            refreshUnreadBadge();
+            await navigate(true);
+          } catch (err) {
+            showAlert(err);
+            confirmBtn.disabled = false;
+            cancelBtn.disabled = false;
+            confirmBtn.textContent = "Delete";
+            confirmPanel.hidden = true;
+            deleteTrigger.focus();
+          }
+        },
+      );
     } else if (route === "matches" && param) {
       document.title = "Matches — Lost & Found Detective";
       const [item, matches] = await Promise.all([api.getItem(param), api.getItemMatches(param)]);
@@ -144,6 +168,10 @@ async function navigate(focusHeading = true) {
       const trace = await api.getMatchTrace(param);
       viewDyn.replaceChildren();
       heading = views.renderTraceView(viewDyn, trace);
+    } else if (route === "privacy") {
+      document.title = "Privacy & terms — Lost & Found Detective";
+      viewDyn.replaceChildren();
+      heading = renderPrivacyView(viewDyn);
     } else {
       document.title = "Page not found — Lost & Found Detective";
       viewDyn.replaceChildren();
@@ -171,6 +199,10 @@ function wireReportForm() {
 
   $("item-desc").addEventListener("input", () => {
     $("desc-counter").textContent = `${$("item-desc").value.length} / 1500 characters`;
+  });
+
+  $("consent").addEventListener("change", () => {
+    if ($("consent").checked) setFieldError("consent", "consent-error", "");
   });
 
   $("item-photo").addEventListener("change", () => {
@@ -204,12 +236,14 @@ function wireReportForm() {
     if (!validUserId) { $("user-id-input").focus(); return; }
     const title = $("item-title").value.trim(), desc = $("item-desc").value.trim();
     const location = $("item-location").value.trim(), timeVal = $("item-time").value;
+    const consentOk = $("consent").checked;
 
     setFieldError("item-title", "title-error", title.length >= 3 ? "" : "Title must be at least 3 characters.");
     setFieldError("item-desc", "desc-error", desc.length >= 10 ? "" : "Description must be at least 10 characters.");
     setFieldError("item-location", "location-error", location.length >= 3 ? "" : "Location must be at least 3 characters.");
     setFieldError("item-time", "time-error", timeVal ? "" : "Choose when the item was lost or found.");
-    if (title.length < 3 || desc.length < 10 || location.length < 3 || !timeVal) {
+    setFieldError("consent", "consent-error", consentOk ? "" : "Consent is required to process this report.");
+    if (title.length < 3 || desc.length < 10 || location.length < 3 || !timeVal || !consentOk) {
       $("report-form").querySelector('[aria-invalid="true"]')?.focus();
       return;
     }
@@ -217,6 +251,7 @@ function wireReportForm() {
     const formData = new FormData($("report-form"));
     formData.set("reporter_id", validUserId);
     formData.set("event_timestamp", new Date(timeVal).toISOString());
+    formData.set("consent", "true");
     if (!$("type-found").checked) formData.delete("private_note");
 
     setStatus("Agents are analysing your item…");

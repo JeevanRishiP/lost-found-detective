@@ -117,6 +117,14 @@ class FirestoreRepository:
         data["status"] = status.value
         return InternalItem.model_validate(data)
 
+    async def delete_item(self, item_id: str) -> bool:
+        ref = self._client.collection("items").document(item_id)
+        snap = await ref.get()
+        if not snap.exists:
+            return False
+        await ref.delete()
+        return True
+
     async def save_match(self, match: MatchRecord) -> MatchRecord:
         await (
             self._client.collection("matches")

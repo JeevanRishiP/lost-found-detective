@@ -186,6 +186,24 @@
             <p id="private-note-error" class="field-error" hidden></p>
           </div>
 
+          <div class="field-group">
+            <div class="checkbox-option">
+              <input
+                id="consent"
+                name="consent"
+                type="checkbox"
+                value="true"
+                required
+                aria-describedby="consent-help consent-error"
+              />
+              <label for="consent">I agree that this report and photo are used only to find and return this item. Photo location data is removed and personal details are hidden automatically.</label>
+            </div>
+            <p id="consent-help" class="field-help">
+              <a class="inline-link" href="#privacy">How we handle your data</a>
+            </p>
+            <p id="consent-error" class="field-error" hidden></p>
+          </div>
+
           <div class="form-actions">
             <button id="report-submit-btn" class="btn btn-primary" type="submit">Report item</button>
           </div>
@@ -200,6 +218,7 @@
     <footer class="site-footer">
       <div class="shell footer-inner">
         <p>Lost &amp; Found Detective — Blind ownership checks, stripped image metadata, hashed handover PINs.</p>
+        <p><a class="inline-link" href="#privacy">Privacy &amp; terms</a></p>
       </div>
     </footer>
   </body>

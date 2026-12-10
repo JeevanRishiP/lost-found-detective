@@ -17,7 +17,7 @@ class StorageService(Protocol):
 
     async def get_bytes(self, key: str) -> bytes | None: ...
 
-    async def delete(self, key: str) -> None: ...
+    async def delete(self, key: str) -> bool: ...
 
 
 class LocalStorageService:
@@ -58,14 +58,16 @@ class LocalStorageService:
 
         return await asyncio.to_thread(_read)
 
-    async def delete(self, key: str) -> None:
+    async def delete(self, key: str) -> bool:
         target = self._safe_path(key)
 
-        def _unlink() -> None:
+        def _unlink() -> bool:
             if target.is_file():
                 target.unlink()
+                return True
+            return False
 
-        await asyncio.to_thread(_unlink)
+        return await asyncio.to_thread(_unlink)
 
 
 class GCSStorageService:
@@ -92,12 +94,13 @@ class GCSStorageService:
 
         return await asyncio.to_thread(_download)
 
-    async def delete(self, key: str) -> None:
-        def _delete() -> None:
+    async def delete(self, key: str) -> bool:
+        def _delete() -> bool:
             blob = self._bucket.blob(key)
             try:
                 blob.delete()
+                return True
             except GCSNotFound:
-                return
+                return False
 
-        await asyncio.to_thread(_delete)
+        return await asyncio.to_thread(_delete)
