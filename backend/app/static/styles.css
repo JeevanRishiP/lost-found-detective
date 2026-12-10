@@ -78,7 +78,8 @@ body {
 }
 
 .btn-primary:focus-visible,
-.nav-link[aria-current="page"]:focus-visible {
+.nav-link[aria-current="page"]:focus-visible,
+.skip-link:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--surface);
@@ -303,6 +304,12 @@ textarea {
   background: var(--surface);
   border: 2px solid var(--border-control);
   border-radius: 2px;
+}
+
+input[type="file"] {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 input[aria-invalid="true"],
@@ -536,6 +543,13 @@ select[aria-invalid="true"] {
   border-top-color: var(--ink);
   background: var(--accent);
   color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.progress-step[data-state="rejected"] {
+  border-top-color: var(--danger);
+  background: var(--surface);
+  color: var(--danger);
   font-weight: 600;
 }
 

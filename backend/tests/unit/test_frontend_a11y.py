@@ -82,9 +82,9 @@ def test_index_html_accessibility_and_csp_hygiene() -> None:
         assert nxt - prev <= 1, f"Skipped heading level in {inspector.headings}"
 
     assert {"header", "nav", "main", "footer"} <= set(inspector.landmarks)
-    assert inspector.landmarks["main"] == "main-content"
+    assert inspector.landmarks["main"] == "main"
     assert inspector.nav_aria_label
-    assert "#main-content" in inspector.skip_links
+    assert "#main" in inspector.skip_links
 
     assert inspector.controls, "Expected form controls in index.html"
     for tag, control_id in inspector.controls:

@@ -30,7 +30,7 @@ SECURITY_HEADERS: dict[str, str] = {
 }
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-_CARD_RE = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+_CARD_RE = re.compile(r"(?<![\d+])(?:\d[ -]?){12,18}\d(?!\d)")
 _AADHAAR_RE = re.compile(r"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)")
 _E164_PHONE_RE = re.compile(r"(?<!\w)\+[1-9](?:[ -]?\d){6,14}(?!\d)")
 _IN_PHONE_RE = re.compile(r"(?<!\d)(?:0[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)")

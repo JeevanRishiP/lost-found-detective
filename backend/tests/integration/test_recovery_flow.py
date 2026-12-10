@@ -193,6 +193,7 @@ def test_demo_seed_is_idempotent_and_auto_matches(tmp_path: Path) -> None:
         first_body = first.json()
         assert first_body["seeded"] is True
         assert len(first_body["items"]) == 4
+        assert all(item["status"] == "MATCHED" for item in first_body["items"])
         assert len(first_body["matches"]) == 2
 
         second = client.post("/api/v1/demo/seed")
@@ -201,6 +202,43 @@ def test_demo_seed_is_idempotent_and_auto_matches(tmp_path: Path) -> None:
         assert second_body["seeded"] is False
         assert len(second_body["items"]) == 4
         assert len(second_body["matches"]) == 2
+
+        # Walk the full seeded demo flow (claimant verify -> finder handover -> trace)
+        claimant_items = client.get("/api/v1/items", params={"reporter_id": "demo-claimant"}).json()
+        sony_item = next(i for i in claimant_items["items"] if "Sony" in i["title"])
+        match = client.get(f"/api/v1/items/{sony_item['id']}/matches").json()[0]
+        start = client.post(
+            f"/api/v1/matches/{match['id']}/verify/start",
+            json={"claimant_id": "demo-claimant"},
+        ).json()
+        submit = client.post(
+            f"/api/v1/matches/{match['id']}/verify/submit",
+            json={
+                "claimant_id": "demo-claimant",
+                "answers": [
+                    {
+                        "question_id": q["question_id"],
+                        "answer": (
+                            "Yellow smiley sticker inside the lid and initials A.C. on zipper tag"
+                        ),
+                    }
+                    for q in start["questions"]
+                ],
+            },
+        ).json()
+        assert submit["passed"] is True
+        confirm = client.post(
+            f"/api/v1/matches/{match['id']}/handover/confirm",
+            json={"finder_id": "demo-finder", "pin": submit["pin"]},
+        ).json()
+        assert confirm["status"] == "RECOVERED"
+        trace = client.get(f"/api/v1/matches/{match['id']}/trace").json()
+        assert {e["agent"] for e in trace["events"]} == {
+            "IntakeAgent",
+            "MatcherAgent",
+            "VerifierAgent",
+            "CoordinatorAgent",
+        }
 
 
 def test_static_frontend_and_js_served_with_csp(tmp_path: Path) -> None:

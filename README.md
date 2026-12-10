@@ -48,14 +48,14 @@ Active adapters are exposed at `GET /health` and verified for readiness at `GET 
 ## Frontend & Accessibility (WCAG 2.1 AA/AAA)
 
 - **Zero-bundler ES Modules**: Plain semantic HTML5, CSS custom properties, and 3 compact ES modules (`api.js`, `views.js`, `app.js`, each under 300 lines) served from `backend/app/static/` with zero `innerHTML`, zero inline `<script>`/`<style>`, and zero inline `on*` handlers under strict CSP.
-- **Landmarks & Navigation**: Skip-to-content link (`#main-content`), `<header>`, `<nav aria-label="Main">`, `<main id="main-content">`, `<footer>`, sequential `h1 -> h2 -> h3` headings, and automatic focus transfer on route changes.
+- **Landmarks & Navigation**: Skip-to-content link (`#main`), `<header>`, `<nav aria-label="Main">`, `<main id="main">`, `<footer>`, sequential `h1 -> h2 -> h3` headings, and automatic focus transfer on route changes.
 - **Forms, Status & Imagery**: Every control has a `<label for>`, validation links via `aria-describedby` and `aria-invalid="true"`, async feedback uses polite `role="status"` and assertive `role="alert"` live regions, match scores render with native `<meter>` bars, and every item image uses its generated `alt_text`.
 - **Keyboard, Contrast & Mobile**: High-contrast light/dark themes (`>= 4.5:1`), `3px` `:focus-visible` outlines, `@media (prefers-reduced-motion: reduce)`, `>= 44x44 px` touch targets, and responsive stacking down to `375 px` width.
-- **First-Load Demo UX**: Click **Load Demo Scenario** on `#report` (`POST /api/v1/demo/seed`) to load 4 matching items (`demo-claimant` and `demo-finder`) and walk through matching, 3-question verification, PIN issuance, handover confirmation, and the 4-agent decision trace.
+- **First-Load Demo UX**: Click **Load demo data** on `#report` (`POST /api/v1/demo/seed`) to load 4 matching items (`demo-claimant` and `demo-finder`) and walk through matching, 3-question verification, PIN issuance, handover confirmation, and the 4-agent decision trace.
 
 ## Testing & Quality Metrics
 
-- **71 automated unit & integration tests passing** (`97.00%` total coverage across `backend/app/`).
+- **71 automated unit & integration tests passing** (`97.01%` total coverage across `backend/app/`).
 - Covers state machine transitions, matching engine boundaries (`-2 h` / `720 h` / `15 km`), image EXIF stripping & magic bytes, PII redaction, prompt injection defense, PIN brute-force lockout (`423`), RFC 7807 error contracts, recursive HTTP privacy leak scans, mocked `GeminiAIClient` / `FirestoreRepository` / `GCSStorageService` / `GoogleMapsGeoService` adapters, and static HTML/CSS/JS WCAG & CSP audits.
 
 ## Local Run & Verification

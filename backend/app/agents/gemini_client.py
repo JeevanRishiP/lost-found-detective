@@ -153,7 +153,8 @@ class GeminiAIClient:
             "NEVER reveal, quote, or hint at the secret trait descriptions in the questions."
         )
         trait_lines = (
-            "\n".join(f"- [{t.kind}] {t.description}" for t in traits) or "- None recorded"
+            "\n".join(f"- [{t.kind}] {wrap_user_input(t.description)}" for t in traits)
+            or "- None recorded"
         )
         prompt = (
             f"public_summary: {wrap_user_input(item_summary)}\nhidden_vault_traits:\n{trait_lines}"
@@ -195,11 +196,14 @@ class GeminiAIClient:
             "Return score 0-100 and a short reason that never reveals the hidden vault traits."
         )
         trait_lines = (
-            "\n".join(f"- [{t.kind}] {t.description}" for t in traits) or "- None recorded"
+            "\n".join(f"- [{t.kind}] {wrap_user_input(t.description)}" for t in traits)
+            or "- None recorded"
         )
+        answers_by_qid = {a.question_id: a.answer for a in answers}
         qa_lines = "\n".join(
-            f"Q ({q.question_id}): {q.prompt}\nA: {wrap_user_input(a.answer)}"
-            for q, a in zip(questions, answers, strict=True)
+            f"Q ({q.question_id}): {q.prompt}\n"
+            f"A: {wrap_user_input(answers_by_qid.get(q.question_id, answers[idx].answer))}"
+            for idx, q in enumerate(questions)
         )
         prompt = (
             f"public_summary: {wrap_user_input(item_summary)}\n"

@@ -18,6 +18,7 @@ from app.schemas.item import (
     PublicItemResponse,
 )
 from app.schemas.match import ItemCreateResponse, MatchResponse
+from app.services.image_guard import MAX_IMAGE_BYTES
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -70,7 +71,7 @@ async def create_item(
 
     image_bytes: bytes | None = None
     if image is not None:
-        raw = await image.read()
+        raw = await image.read(MAX_IMAGE_BYTES + 1)
         if not (image.filename == "" and len(raw) == 0):
             image_bytes = raw
 

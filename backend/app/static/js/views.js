@@ -96,7 +96,7 @@ export function renderItemsView(container, items, onRefresh) {
 
   if (!items.length) {
     container.append(
-      el("p", { text: "No items found for this ID yet. Report a lost or found item, or click Load Demo Scenario on the Report view." }),
+      el("p", { text: "No items found for this ID yet. Report a lost or found item, or click Load demo data on the Report view." }),
       el("a", { className: "btn btn-primary", href: "#report", text: "Report an item" }),
     );
     return heading;
@@ -270,23 +270,28 @@ export function renderNotificationsView(container, notifications, userId, onMark
 
 export function renderTraceView(container, trace) {
   const { heading, header } = makeViewHeader("heading-trace", "Agent trace", el("span", { className: "status-tag", text: trace.match_status }));
-  const stepMap = { PENDING: 1, VERIFYING: 2, VERIFIED: 2, HANDOVER_SCHEDULED: 2, RECOVERED: 3, REJECTED: 2 };
+  const stepMap = { PENDING: 1, VERIFYING: 2, VERIFIED: 3, HANDOVER_SCHEDULED: 3, RECOVERED: 3, REJECTED: 2 };
   const activeIdx = stepMap[trace.match_status] ?? 1;
   const labels = ["01 Indexed", "02 Matched", "03 Verified", "04 Returned"];
   const progress = el("ol", { className: "progress-steps", "aria-label": "Recovery progress" }, labels.map((label, idx) => {
-    const attrs = { className: "progress-step", text: label };
+    const isRejected = trace.match_status === "REJECTED" && idx === 2;
+    const attrs = { className: "progress-step", text: isRejected ? `${label} (Rejected)` : label };
     if (idx < activeIdx || (trace.match_status === "RECOVERED" && idx === 3)) attrs["data-state"] = "done";
+    if (isRejected) attrs["data-state"] = "rejected";
     if (idx === activeIdx) attrs["aria-current"] = "step";
     return el("li", attrs);
   }));
-  const events = el("ol", { className: "trace-list" }, trace.events.map((ev) => el("li", { className: "list-row" }, [
-    el("div", { className: "row-head" }, [
-      el("strong", { text: `${ev.agent} — ${ev.action}` }),
-      el("span", { className: ev.status === "FAILED" ? "status-tag status-danger" : "status-tag status-success", text: ev.status }),
-    ]),
-    el("p", { text: ev.summary }),
-    el("p", { className: "mono-meta", text: `${ev.latency_ms} ms · ${formatTime(ev.created_at)}` }),
-  ])));
+  const events = el("ol", { className: "trace-list" }, trace.events.map((ev) => {
+    const statusCls = ev.status === "FAILED" ? "status-tag status-danger" : ev.status === "SUCCESS" ? "status-tag status-success" : "status-tag";
+    return el("li", { className: "list-row" }, [
+      el("div", { className: "row-head" }, [
+        el("strong", { text: `${ev.agent} — ${ev.action}` }),
+        el("span", { className: statusCls, text: ev.status }),
+      ]),
+      el("p", { text: ev.summary }),
+      el("p", { className: "mono-meta", text: `${ev.latency_ms} ms · ${formatTime(ev.created_at)}` }),
+    ]);
+  }));
   container.append(header, progress, events);
   return heading;
 }

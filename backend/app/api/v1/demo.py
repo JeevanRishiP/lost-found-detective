@@ -120,12 +120,18 @@ async def seed_demo_data(container: ContainerDep) -> DemoSeedResponse:
         ),
     ]
 
-    created_items: list[PublicItemResponse] = []
+    created_ids: list[str] = []
     created_matches: list[MatchResponse] = []
     for req in specs:
         item, matches = await container.intake_agent.run(req)
-        created_items.append(PublicItemResponse.from_internal(item))
+        created_ids.append(item.id)
         created_matches.extend(matches)
+
+    created_items: list[PublicItemResponse] = []
+    for item_id in created_ids:
+        latest = await container.repo.get_item(item_id)
+        if latest is not None:
+            created_items.append(PublicItemResponse.from_internal(latest))
 
     return DemoSeedResponse(
         seeded=True,

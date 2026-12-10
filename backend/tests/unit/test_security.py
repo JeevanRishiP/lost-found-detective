@@ -37,10 +37,14 @@ def test_redact_pii_all_patterns_and_card_before_aadhaar() -> None:
     assert count == 6
 
 
-def test_redact_pii_card_19_digits_not_split_by_aadhaar() -> None:
+def test_redact_pii_card_19_digits_and_long_e164_phone() -> None:
     cleaned, count = redact_pii("Card number 1234567890123456789 inside wallet")
     assert cleaned == "Card number [REDACTED_CARD] inside wallet"
     assert count == 1
+
+    intl_cleaned, intl_count = redact_pii("Call +880 1712 345678 for pickup")
+    assert intl_cleaned == "Call [REDACTED_PHONE] for pickup"
+    assert intl_count == 1
 
 
 def test_wrap_user_input_escapes_closing_tags() -> None:

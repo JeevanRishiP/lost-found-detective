@@ -12,6 +12,13 @@ const $ = (id) => document.getElementById(id);
 let pollTimer = null;
 let previewUrl = null;
 
+function validateUserIdInput() {
+  const raw = ($("user-id-input").value || "").trim();
+  const ok = USER_ID_RE.test(raw);
+  setFieldError("user-id-input", "user-id-error", ok ? "" : "User ID must be 3-64 characters using letters, numbers, or . _ @ -.");
+  return ok ? raw : null;
+}
+
 function getUserId() {
   const val = ($("user-id-input").value || "").trim();
   return USER_ID_RE.test(val) ? val : "demo-claimant";
@@ -78,9 +85,7 @@ async function refreshUnreadBadge() {
   try {
     const data = await api.listNotifications(getUserId());
     $("nav-notifications").textContent = data.unread_count > 0 ? `Notifications (${data.unread_count})` : "Notifications";
-  } catch {
-    // Keep existing badge when polling encounters a transient error.
-  }
+  } catch { /* Keep badge on transient poll error. */ }
 }
 
 async function runBusyAction(viewEl, btn, busyText, idleText, fn) {
@@ -99,9 +104,10 @@ async function runBusyAction(viewEl, btn, busyText, idleText, fn) {
   }
 }
 
-async function navigate() {
+async function navigate(focusHeading = true) {
   clearAlert();
   const [route, param] = (window.location.hash || "#report").slice(1).split("/");
+  if (route === "main") { $("main")?.focus(); return; }
   const userId = getUserId();
   const viewReport = $("view-report");
   const viewDyn = $("view-dynamic");
@@ -111,7 +117,7 @@ async function navigate() {
     viewReport.hidden = false;
     updateNavCurrent("report");
     document.title = "Report an item — Lost & Found Detective";
-    $("heading-report").focus();
+    if (focusHeading) $("heading-report").focus();
     return;
   }
 
@@ -145,8 +151,8 @@ async function navigate() {
           const out = await api.submitVerification(param, userId, answers);
           attemptsMeta.textContent = `Attempts remaining: ${out.attempts_remaining} of 2`;
           views.renderVerifyOutcome(resultWrap, out, param, async (pin) => {
-            await navigator.clipboard.writeText(pin);
-            setStatus("Handover PIN copied to clipboard.");
+            try { await navigator.clipboard.writeText(pin); setStatus("Handover PIN copied to clipboard."); }
+            catch { setStatus("Copy the 6-digit PIN from the box above."); }
           });
           setStatus(out.passed ? "Ownership verified. Handover PIN issued." : "Verification attempt recorded.");
           refreshUnreadBadge();
@@ -172,10 +178,10 @@ async function navigate() {
     } else if (route === "notifications") {
       document.title = "Notifications — Lost & Found Detective";
       const data = await api.listNotifications(userId);
+      $("nav-notifications").textContent = data.unread_count > 0 ? `Notifications (${data.unread_count})` : "Notifications";
       viewDyn.replaceChildren();
       heading = views.renderNotificationsView(viewDyn, data.notifications, userId, async (notifId) => {
         await api.markNotificationRead(notifId, userId);
-        await refreshUnreadBadge();
         navigate();
       });
     } else if (route === "trace" && param) {
@@ -226,7 +232,7 @@ function wireReportForm() {
   });
 
   $("load-demo-btn").addEventListener("click", () =>
-    runBusyAction($("view-report"), $("load-demo-btn"), "Loading demo…", "Load Demo Scenario", async () => {
+    runBusyAction($("view-report"), $("load-demo-btn"), "Loading demo…", "Load demo data", async () => {
       setStatus("Loading demo items and running agents…");
       const res = await api.seedDemoData();
       setStatus(`${res.message} (${res.matches.length} matches ready for demo-claimant.)`);
@@ -238,10 +244,10 @@ function wireReportForm() {
 
   $("report-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const title = $("item-title").value.trim();
-    const desc = $("item-desc").value.trim();
-    const location = $("item-location").value.trim();
-    const timeVal = $("item-time").value;
+    const validUserId = validateUserIdInput();
+    if (!validUserId) { $("user-id-input").focus(); return; }
+    const title = $("item-title").value.trim(), desc = $("item-desc").value.trim();
+    const location = $("item-location").value.trim(), timeVal = $("item-time").value;
 
     setFieldError("item-title", "title-error", title.length >= 3 ? "" : "Title must be at least 3 characters.");
     setFieldError("item-desc", "desc-error", desc.length >= 10 ? "" : "Description must be at least 10 characters.");
@@ -250,18 +256,18 @@ function wireReportForm() {
     if (title.length < 3 || desc.length < 10 || location.length < 3 || !timeVal) return;
 
     const formData = new FormData($("report-form"));
-    formData.set("reporter_id", getUserId());
+    formData.set("reporter_id", validUserId);
     formData.set("event_timestamp", new Date(timeVal).toISOString());
     if (!$("type-found").checked) formData.delete("private_note");
 
     setStatus("Agents are analysing your item…");
     await runBusyAction($("view-report"), $("report-submit-btn"), "Analysing item…", "Report item", async () => {
-      const res = await api.createItem(formData, getUserId());
+      const res = await api.createItem(formData, validUserId);
       if (res.item.has_image && res.item.image_url) {
         clearPreview();
         showPreviewImage(res.item.image_url, res.item.alt_text);
       }
-      views.renderReportResult($("report-result"), res.item, res.matches, getUserId());
+      views.renderReportResult($("report-result"), res.item, res.matches, validUserId);
       const count = res.matches.length;
       setStatus(count ? `Item indexed. ${count} match${count === 1 ? "" : "es"} found.` : "Item indexed. No matches found yet.");
       refreshUnreadBadge();
@@ -271,25 +277,17 @@ function wireReportForm() {
 
 function init() {
   wireReportForm();
+  document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); $("main")?.focus(); });
   $("user-id-input").addEventListener("change", () => {
-    const raw = ($("user-id-input").value || "").trim();
-    const ok = USER_ID_RE.test(raw);
-    setFieldError(
-      "user-id-input",
-      "user-id-error",
-      ok ? "" : "User ID must be 3-64 characters using letters, numbers, or . _ @ -.",
-    );
-    if (!ok) return;
+    if (!validateUserIdInput()) return;
     refreshUnreadBadge();
     if (window.location.hash && window.location.hash !== "#report") navigate();
   });
-  window.addEventListener("hashchange", navigate);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshUnreadBadge();
-  });
+  window.addEventListener("hashchange", () => navigate(true));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshUnreadBadge(); });
   pollTimer = window.setInterval(refreshUnreadBadge, 10000);
   window.addEventListener("beforeunload", () => { if (pollTimer) window.clearInterval(pollTimer); });
-  navigate();
+  navigate(Boolean(window.location.hash && window.location.hash !== "#report"));
   refreshUnreadBadge();
 }
 
