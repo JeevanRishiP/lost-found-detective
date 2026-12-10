@@ -1,0 +1,285 @@
+/**
+ * Lost & Found Detective controller: hash routing, live regions, form handling, polling.
+ */
+
+import * as api from "./api.js";
+import * as views from "./views.js";
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const USER_ID_RE = /^[A-Za-z0-9_.@-]{3,64}$/;
+const $ = (id) => document.getElementById(id);
+
+let pollTimer = null;
+let previewUrl = null;
+
+function getUserId() {
+  const val = ($("user-id-input").value || "").trim();
+  return USER_ID_RE.test(val) ? val : "demo-claimant";
+}
+
+function setStatus(message) {
+  const box = $("status-banner");
+  box.textContent = message || "";
+  box.hidden = !message;
+}
+
+function clearAlert() {
+  const box = $("alert-banner");
+  box.replaceChildren();
+  box.hidden = true;
+}
+
+function showAlert(err) {
+  const box = $("alert-banner");
+  box.replaceChildren();
+  const isApi = err instanceof api.ApiError;
+  const title = isApi ? err.title : "Request error";
+  const detail = isApi ? err.detail : String(err?.message || "Unexpected error.");
+  const reqId = isApi && err.requestId ? ` (Request ID: ${err.requestId})` : "";
+  box.append(views.el("strong", { text: `${title}: ` }), views.el("span", { text: `${detail}${reqId}` }));
+  if (isApi && err.fieldErrors.length) {
+    box.append(views.el("ul", {}, err.fieldErrors.map((fe) => views.el("li", { text: `${fe.field}: ${fe.message}` }))));
+  }
+  box.hidden = false;
+}
+
+function setFieldError(inputId, errorId, message) {
+  const input = $(inputId);
+  const errNode = $(errorId);
+  if (!input || !errNode) return;
+  input.setAttribute("aria-invalid", message ? "true" : "false");
+  errNode.textContent = message || "";
+  errNode.hidden = !message;
+}
+
+function updateNavCurrent(routeName) {
+  const navMap = { report: $("nav-report"), items: $("nav-items"), notifications: $("nav-notifications") };
+  Object.values(navMap).forEach((link) => link.removeAttribute("aria-current"));
+  if (navMap[routeName]) navMap[routeName].setAttribute("aria-current", "page");
+}
+
+function clearPreview() {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = null;
+  $("photo-preview-wrap").hidden = true;
+  $("photo-preview-img").src = "";
+  $("photo-preview-img").alt = "";
+}
+
+async function refreshUnreadBadge() {
+  if (document.visibilityState !== "visible") return;
+  try {
+    const data = await api.listNotifications(getUserId());
+    $("nav-notifications").textContent = data.unread_count > 0 ? `Notifications (${data.unread_count})` : "Notifications";
+  } catch {
+    // Keep existing badge when polling encounters a transient error.
+  }
+}
+
+async function runBusyAction(viewEl, btn, busyText, idleText, fn) {
+  clearAlert();
+  btn.disabled = true;
+  btn.textContent = busyText;
+  viewEl.setAttribute("aria-busy", "true");
+  try {
+    await fn();
+  } catch (err) {
+    showAlert(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = idleText;
+    viewEl.removeAttribute("aria-busy");
+  }
+}
+
+async function navigate() {
+  clearAlert();
+  const [route, param] = (window.location.hash || "#report").slice(1).split("/");
+  const userId = getUserId();
+  const viewReport = $("view-report");
+  const viewDyn = $("view-dynamic");
+
+  if (!route || route === "report") {
+    viewDyn.hidden = true;
+    viewReport.hidden = false;
+    updateNavCurrent("report");
+    document.title = "Report an item — Lost & Found Detective";
+    $("heading-report").focus();
+    return;
+  }
+
+  viewReport.hidden = true;
+  viewDyn.hidden = false;
+  viewDyn.setAttribute("aria-busy", "true");
+  viewDyn.replaceChildren(views.el("p", { text: "Loading view…" }));
+  updateNavCurrent(route);
+
+  try {
+    let heading = null;
+    if (route === "items") {
+      document.title = "My items — Lost & Found Detective";
+      const items = await api.listMyItems(userId);
+      viewDyn.replaceChildren();
+      heading = views.renderItemsView(viewDyn, items, async () => {
+        await api.listMyItems(userId, true);
+        navigate();
+      });
+    } else if (route === "matches" && param) {
+      document.title = "Matches — Lost & Found Detective";
+      const [item, matches] = await Promise.all([api.getItem(param), api.getItemMatches(param)]);
+      viewDyn.replaceChildren();
+      heading = views.renderMatchesView(viewDyn, item, matches, userId);
+    } else if (route === "verify" && param) {
+      document.title = "Prove ownership — Lost & Found Detective";
+      const session = await api.startVerification(param, userId);
+      viewDyn.replaceChildren();
+      heading = views.renderVerifyView(viewDyn, session, (answers, btn, resultWrap, attemptsMeta) =>
+        runBusyAction(viewDyn, btn, "Checking answers…", "Submit answers", async () => {
+          const out = await api.submitVerification(param, userId, answers);
+          attemptsMeta.textContent = `Attempts remaining: ${out.attempts_remaining} of 2`;
+          views.renderVerifyOutcome(resultWrap, out, param, async (pin) => {
+            await navigator.clipboard.writeText(pin);
+            setStatus("Handover PIN copied to clipboard.");
+          });
+          setStatus(out.passed ? "Ownership verified. Handover PIN issued." : "Verification attempt recorded.");
+          refreshUnreadBadge();
+        }),
+      );
+    } else if (route === "handover" && param) {
+      document.title = "Confirm handover — Lost & Found Detective";
+      viewDyn.replaceChildren();
+      heading = views.renderHandoverView(viewDyn, (pin, btn, resultWrap) =>
+        runBusyAction(viewDyn, btn, "Confirming…", "Confirm handover", async () => {
+          const confirmed = await api.confirmHandover(param, userId, pin);
+          resultWrap.replaceChildren(
+            views.el("h3", { text: "Item returned" }),
+            views.el("p", { text: confirmed.message }),
+            views.el("p", { className: "mono-meta", text: `${confirmed.safe_zone.name} · ${views.formatTime(confirmed.confirmed_at)}` }),
+            views.el("a", { className: "btn btn-secondary", href: `#trace/${param}`, text: "Agent trace" }),
+          );
+          resultWrap.hidden = false;
+          setStatus("Handover confirmed and item marked recovered.");
+          refreshUnreadBadge();
+        }),
+      );
+    } else if (route === "notifications") {
+      document.title = "Notifications — Lost & Found Detective";
+      const data = await api.listNotifications(userId);
+      viewDyn.replaceChildren();
+      heading = views.renderNotificationsView(viewDyn, data.notifications, userId, async (notifId) => {
+        await api.markNotificationRead(notifId, userId);
+        await refreshUnreadBadge();
+        navigate();
+      });
+    } else if (route === "trace" && param) {
+      document.title = "Agent trace — Lost & Found Detective";
+      const trace = await api.getMatchTrace(param);
+      viewDyn.replaceChildren();
+      heading = views.renderTraceView(viewDyn, trace);
+    } else {
+      window.location.hash = "#report";
+      return;
+    }
+    if (heading) heading.focus();
+  } catch (err) {
+    viewDyn.replaceChildren(views.el("h2", { id: "heading-error", tabindex: "-1", text: "Unable to load view" }));
+    showAlert(err);
+    $("heading-error")?.focus();
+  } finally {
+    viewDyn.removeAttribute("aria-busy");
+  }
+}
+
+function wireReportForm() {
+  const syncNote = () => { $("private-note-group").hidden = !$("type-found").checked; };
+  $("type-lost").addEventListener("change", syncNote);
+  $("type-found").addEventListener("change", syncNote);
+  syncNote();
+
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  $("item-time").value = now.toISOString().slice(0, 16);
+
+  $("item-desc").addEventListener("input", () => {
+    $("desc-counter").textContent = `${$("item-desc").value.length} / 1500 characters`;
+  });
+
+  $("item-photo").addEventListener("change", () => {
+    const file = $("item-photo").files?.[0];
+    setFieldError("item-photo", "photo-error", "");
+    clearPreview();
+    if (!file) return;
+    if (file.size > MAX_PHOTO_BYTES) {
+      setFieldError("item-photo", "photo-error", "Photo is larger than 5 MB. Choose a smaller photo.");
+      $("item-photo").value = "";
+      return;
+    }
+    previewUrl = URL.createObjectURL(file);
+    $("photo-preview-img").src = previewUrl;
+    $("photo-preview-img").alt = "Selected item photo preview";
+    $("photo-preview-wrap").hidden = false;
+  });
+
+  $("load-demo-btn").addEventListener("click", () =>
+    runBusyAction($("view-report"), $("load-demo-btn"), "Loading demo…", "Load demo data", async () => {
+      setStatus("Loading demo items and running agents…");
+      const res = await api.seedDemoData();
+      setStatus(`${res.message} (${res.matches.length} matches ready for demo-claimant.)`);
+      const sample = res.items.find((i) => i.reporter_id === "demo-claimant") || res.items[0];
+      if (sample) views.renderReportResult($("report-result"), sample, res.matches, getUserId());
+      refreshUnreadBadge();
+    }),
+  );
+
+  $("report-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = $("item-title").value.trim();
+    const desc = $("item-desc").value.trim();
+    const location = $("item-location").value.trim();
+    const timeVal = $("item-time").value;
+
+    setFieldError("item-title", "title-error", title.length >= 3 ? "" : "Title must be at least 3 characters.");
+    setFieldError("item-desc", "desc-error", desc.length >= 10 ? "" : "Description must be at least 10 characters.");
+    setFieldError("item-location", "location-error", location.length >= 3 ? "" : "Location must be at least 3 characters.");
+    setFieldError("item-time", "time-error", timeVal ? "" : "Choose when the item was lost or found.");
+    if (title.length < 3 || desc.length < 10 || location.length < 3 || !timeVal) return;
+
+    const formData = new FormData($("report-form"));
+    formData.set("reporter_id", getUserId());
+    formData.set("event_timestamp", new Date(timeVal).toISOString());
+    if (!$("type-found").checked) formData.delete("private_note");
+
+    setStatus("Agents are analysing your item…");
+    await runBusyAction($("view-report"), $("report-submit-btn"), "Analysing item…", "Report item", async () => {
+      const res = await api.createItem(formData, getUserId());
+      if (res.item.has_image && res.item.image_url) {
+        clearPreview();
+        $("photo-preview-img").src = res.item.image_url;
+        $("photo-preview-img").alt = res.item.alt_text;
+        $("photo-preview-wrap").hidden = false;
+      }
+      views.renderReportResult($("report-result"), res.item, res.matches, getUserId());
+      const count = res.matches.length;
+      setStatus(count ? `Item indexed. ${count} match${count === 1 ? "" : "es"} found.` : "Item indexed. No matches found yet.");
+      refreshUnreadBadge();
+    });
+  });
+}
+
+function init() {
+  wireReportForm();
+  $("user-id-input").addEventListener("change", () => {
+    refreshUnreadBadge();
+    if (window.location.hash && window.location.hash !== "#report") navigate();
+  });
+  window.addEventListener("hashchange", navigate);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshUnreadBadge();
+  });
+  pollTimer = window.setInterval(refreshUnreadBadge, 10000);
+  window.addEventListener("beforeunload", () => { if (pollTimer) window.clearInterval(pollTimer); });
+  navigate();
+  refreshUnreadBadge();
+}
+
+init();

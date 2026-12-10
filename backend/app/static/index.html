@@ -3,11 +3,204 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lost &amp; Found Detective</title>
+    <meta
+      name="description"
+      content="Lost &amp; Found Detective: AI-powered matching, blind ownership verification, and safe-zone PIN handover."
+    />
+    <meta name="theme-color" content="#F3F5F7" />
+    <title>Report an item — Lost &amp; Found Detective</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Public+Sans:wght@400;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/js/app.js"></script>
   </head>
   <body>
-    <main id="main">
-      <h1>Lost &amp; Found Detective</h1>
+    <a class="skip-link" href="#main">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="shell header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">L&amp;F</span>
+          <h1>Lost &amp; Found Detective</h1>
+        </div>
+        <div class="user-control">
+          <label for="user-id-input">Your ID</label>
+          <input
+            id="user-id-input"
+            name="user_id"
+            type="text"
+            value="demo-claimant"
+            minlength="3"
+            maxlength="64"
+            pattern="[A-Za-z0-9_.@-]{3,64}"
+            autocomplete="username"
+            aria-describedby="user-id-help"
+          />
+          <span id="user-id-help" class="field-help">Switch between demo-claimant and demo-finder to test both sides.</span>
+        </div>
+      </div>
+
+      <nav class="site-nav" aria-label="Main">
+        <div class="shell nav-list">
+          <a id="nav-report" class="nav-link" href="#report" aria-current="page">Report item</a>
+          <a id="nav-items" class="nav-link" href="#items">My items</a>
+          <a id="nav-notifications" class="nav-link" href="#notifications">Notifications</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main" class="shell main-content" tabindex="-1">
+      <div id="status-banner" class="banner banner-status" role="status" aria-live="polite" hidden></div>
+      <div id="alert-banner" class="banner banner-alert" role="alert" hidden></div>
+
+      <section id="view-report" class="view-section" aria-labelledby="heading-report">
+        <div class="view-header">
+          <h2 id="heading-report" tabindex="-1">Report an item</h2>
+          <button id="load-demo-btn" class="btn btn-secondary" type="button">Load demo data</button>
+        </div>
+
+        <form id="report-form" class="form-stack" novalidate>
+          <fieldset class="fieldset-inline">
+            <legend>Report type (required)</legend>
+            <div class="radio-group">
+              <div class="radio-option">
+                <input id="type-lost" name="type" type="radio" value="LOST" checked required />
+                <label for="type-lost">Lost</label>
+              </div>
+              <div class="radio-option">
+                <input id="type-found" name="type" type="radio" value="FOUND" required />
+                <label for="type-found">Found</label>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="field-group">
+            <label for="item-title">Item title (required)</label>
+            <input
+              id="item-title"
+              name="title"
+              type="text"
+              required
+              minlength="3"
+              maxlength="120"
+              aria-describedby="title-help title-error"
+            />
+            <p id="title-help" class="field-help">3 to 120 characters. Include colour, brand, and object type.</p>
+            <p id="title-error" class="field-error" hidden></p>
+          </div>
+
+          <div class="field-group">
+            <label for="item-desc">Description (required)</label>
+            <textarea
+              id="item-desc"
+              name="description"
+              rows="4"
+              required
+              minlength="10"
+              maxlength="1500"
+              aria-describedby="desc-help desc-counter desc-error"
+            ></textarea>
+            <div class="field-meta-row">
+              <p id="desc-help" class="field-help">10 to 1500 characters. Personal contact details are automatically redacted.</p>
+              <span id="desc-counter" class="mono-meta" aria-live="polite" aria-atomic="true">0 / 1500 characters</span>
+            </div>
+            <p id="desc-error" class="field-error" hidden></p>
+          </div>
+
+          <div class="field-grid">
+            <div class="field-group">
+              <label for="item-category">Category</label>
+              <select id="item-category" name="category" aria-describedby="category-help">
+                <option value="OTHER">Other / Let AI classify</option>
+                <option value="ELECTRONICS">Electronics</option>
+                <option value="WALLET_ID">Wallet or ID</option>
+                <option value="KEYS">Keys</option>
+                <option value="BAG">Bag or Backpack</option>
+                <option value="JEWELRY_WATCH">Jewelry or Watch</option>
+                <option value="DOCUMENTS">Documents or Books</option>
+                <option value="CLOTHING_EYEWEAR">Clothing or Eyewear</option>
+              </select>
+              <p id="category-help" class="field-help">Leave as Other to let IntakeAgent classify automatically.</p>
+            </div>
+
+            <div class="field-group">
+              <label for="item-time">Date and time (required)</label>
+              <input
+                id="item-time"
+                name="event_timestamp"
+                type="datetime-local"
+                required
+                aria-describedby="time-help time-error"
+              />
+              <p id="time-help" class="field-help">When the item was lost or found (local time).</p>
+              <p id="time-error" class="field-error" hidden></p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="item-location">Location (required)</label>
+            <input
+              id="item-location"
+              name="location_label"
+              type="text"
+              required
+              minlength="3"
+              maxlength="200"
+              aria-describedby="location-help location-error"
+            />
+            <p id="location-help" class="field-help">Building or landmark, e.g. Main Library, Student Union, Science Hall.</p>
+            <p id="location-error" class="field-error" hidden></p>
+          </div>
+
+          <div class="field-group">
+            <label for="item-photo">Photo (optional, JPEG/PNG/WEBP, max 5 MB)</label>
+            <input
+              id="item-photo"
+              name="image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              aria-describedby="photo-help photo-error"
+            />
+            <p id="photo-help" class="field-help">EXIF and GPS metadata are stripped automatically before storage.</p>
+            <p id="photo-error" class="field-error" hidden></p>
+            <div id="photo-preview-wrap" class="preview-wrap" hidden>
+              <img id="photo-preview-img" class="item-thumb" src="" alt="" />
+            </div>
+          </div>
+
+          <div id="private-note-group" class="field-group" hidden>
+            <label for="item-private-note">Private verification note</label>
+            <textarea
+              id="item-private-note"
+              name="private_note"
+              rows="2"
+              maxlength="300"
+              aria-describedby="private-note-help private-note-error"
+            ></textarea>
+            <p id="private-note-help" class="field-help">A detail only the real owner would know. We never show it to anyone.</p>
+            <p id="private-note-error" class="field-error" hidden></p>
+          </div>
+
+          <div class="form-actions">
+            <button id="report-submit-btn" class="btn btn-primary" type="submit">Report item</button>
+          </div>
+        </form>
+
+        <div id="report-result" class="result-block" hidden></div>
+      </section>
+
+      <section id="view-dynamic" class="view-section" hidden></section>
     </main>
+
+    <footer class="site-footer">
+      <div class="shell footer-inner">
+        <p>Lost &amp; Found Detective — Blind ownership checks, stripped image metadata, hashed handover PINs.</p>
+      </div>
+    </footer>
   </body>
 </html>

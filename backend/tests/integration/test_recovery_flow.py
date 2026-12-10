@@ -201,3 +201,16 @@ def test_demo_seed_is_idempotent_and_auto_matches(tmp_path: Path) -> None:
         assert second_body["seeded"] is False
         assert len(second_body["items"]) == 4
         assert len(second_body["matches"]) == 2
+
+
+def test_static_frontend_and_js_served_with_csp(tmp_path: Path) -> None:
+    with _make_client(tmp_path) as client:
+        index_res = client.get("/")
+        assert index_res.status_code == 200
+        assert "text/html" in index_res.headers["content-type"]
+        assert "default-src 'self'" in index_res.headers["content-security-policy"]
+        assert "Lost &amp; Found Detective" in index_res.text
+
+        js_res = client.get("/js/app.js")
+        assert js_res.status_code == 200
+        assert "javascript" in js_res.headers["content-type"]
