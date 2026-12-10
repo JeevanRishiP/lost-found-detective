@@ -92,6 +92,7 @@ def test_html_accessibility_and_csp_hygiene(filename: str) -> None:
         assert inspector.controls, "Expected form controls in index.html"
         assert "consent" in inspector.labels_for
         assert 'id="consent"' in html_text
+        assert r'pattern="[A-Za-z0-9_.@\-]{3,64}"' in html_text
         assert 'href="#privacy"' in html_text
         assert inspector.status_live_modes == ["polite"]
         assert inspector.alert_live_modes == ["assertive"]
