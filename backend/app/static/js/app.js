@@ -3,11 +3,17 @@
  */
 
 import * as api from "./api.js";
+import * as dom from "./dom.js";
 import * as views from "./views.js";
+import { renderNotFoundView } from "./views_info.js";
 
+const { $, setStatus, clearAlert, setFieldError } = dom;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const USER_ID_RE = /^[A-Za-z0-9_.@-]{3,64}$/;
-const $ = (id) => document.getElementById(id);
+const isApiError = (err) => err instanceof api.ApiError;
+const showAlert = (err) => dom.showAlert(err, isApiError);
+const runBusyAction = (viewEl, btn, busyText, idleText, fn) =>
+  dom.runBusyAction(viewEl, btn, busyText, idleText, fn, isApiError);
 
 let pollTimer = null;
 let previewUrl = null;
@@ -22,41 +28,6 @@ function validateUserIdInput() {
 function getUserId() {
   const val = ($("user-id-input").value || "").trim();
   return USER_ID_RE.test(val) ? val : "demo-claimant";
-}
-
-function setStatus(message) {
-  const box = $("status-banner");
-  box.textContent = message || "";
-  box.hidden = !message;
-}
-
-function clearAlert() {
-  const box = $("alert-banner");
-  box.replaceChildren();
-  box.hidden = true;
-}
-
-function showAlert(err) {
-  const box = $("alert-banner");
-  box.replaceChildren();
-  const isApi = err instanceof api.ApiError;
-  const title = isApi ? err.title : "Request error";
-  const detail = isApi ? err.detail : String(err?.message || "Unexpected error.");
-  const reqId = isApi && err.requestId ? ` (Request ID: ${err.requestId})` : "";
-  box.append(views.el("strong", { text: `${title}: ` }), views.el("span", { text: `${detail}${reqId}` }));
-  if (isApi && err.fieldErrors.length) {
-    box.append(views.el("ul", {}, err.fieldErrors.map((fe) => views.el("li", { text: `${fe.field}: ${fe.message}` }))));
-  }
-  box.hidden = false;
-}
-
-function setFieldError(inputId, errorId, message) {
-  const input = $(inputId);
-  const errNode = $(errorId);
-  if (!input || !errNode) return;
-  input.setAttribute("aria-invalid", message ? "true" : "false");
-  errNode.textContent = message || "";
-  errNode.hidden = !message;
 }
 
 function updateNavCurrent(routeName) {
@@ -86,22 +57,6 @@ async function refreshUnreadBadge() {
     const data = await api.listNotifications(getUserId());
     $("nav-notifications").textContent = data.unread_count > 0 ? `Notifications (${data.unread_count})` : "Notifications";
   } catch { /* Keep badge on transient poll error. */ }
-}
-
-async function runBusyAction(viewEl, btn, busyText, idleText, fn) {
-  clearAlert();
-  btn.disabled = true;
-  btn.textContent = busyText;
-  viewEl.setAttribute("aria-busy", "true");
-  try {
-    await fn();
-  } catch (err) {
-    showAlert(err);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = idleText;
-    viewEl.removeAttribute("aria-busy");
-  }
 }
 
 async function navigate(focusHeading = true) {
@@ -190,8 +145,9 @@ async function navigate(focusHeading = true) {
       viewDyn.replaceChildren();
       heading = views.renderTraceView(viewDyn, trace);
     } else {
-      window.location.hash = "#report";
-      return;
+      document.title = "Page not found — Lost & Found Detective";
+      viewDyn.replaceChildren();
+      heading = renderNotFoundView(viewDyn);
     }
     if (heading) heading.focus();
   } catch (err) {

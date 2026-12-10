@@ -2,36 +2,9 @@
  * Pure DOM view builders for Lost & Found Detective using safe nodes and textContent.
  */
 
-export function el(tag, attrs = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [key, val] of Object.entries(attrs)) {
-    if (val === undefined || val === null || val === false) continue;
-    if (key === "text") node.textContent = String(val);
-    else if (key === "className") node.className = String(val);
-    else if (val === true) node.setAttribute(key, "");
-    else node.setAttribute(key, String(val));
-  }
-  for (const child of children) {
-    if (child !== null && child !== undefined) {
-      node.append(typeof child === "string" ? document.createTextNode(child) : child);
-    }
-  }
-  return node;
-}
+import { el, formatTime, makeViewHeader } from "./dom.js";
 
-export function formatTime(iso) {
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return String(iso || "");
-  }
-}
-
-function makeViewHeader(id, titleText, rightNode) {
-  const heading = el("h2", { id, tabindex: "-1", text: titleText });
-  const header = el("div", { className: "view-header" }, rightNode ? [heading, rightNode] : [heading]);
-  return { heading, header };
-}
+export { el, formatTime };
 
 export function renderMatchRow(match, userId) {
   const pct = Math.round((match.scores?.total || 0) * 100);

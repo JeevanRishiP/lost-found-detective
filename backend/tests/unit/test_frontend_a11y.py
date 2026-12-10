@@ -3,8 +3,9 @@
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
+
 _STATIC_DIR = Path(__file__).resolve().parents[2] / "app" / "static"
-_INDEX_HTML = _STATIC_DIR / "index.html"
 _STYLES_CSS = _STATIC_DIR / "styles.css"
 _JS_DIR = _STATIC_DIR / "js"
 
@@ -71,8 +72,9 @@ class _A11yHTMLInspector(HTMLParser):
             self.inline_script_found = True
 
 
-def test_index_html_accessibility_and_csp_hygiene() -> None:
-    html_text = _INDEX_HTML.read_text(encoding="utf-8")
+@pytest.mark.parametrize("filename", ["index.html", "404.html"])
+def test_html_accessibility_and_csp_hygiene(filename: str) -> None:
+    html_text = (_STATIC_DIR / filename).read_text(encoding="utf-8")
     inspector = _A11yHTMLInspector()
     inspector.feed(html_text)
 
@@ -86,7 +88,14 @@ def test_index_html_accessibility_and_csp_hygiene() -> None:
     assert inspector.nav_aria_label
     assert "#main" in inspector.skip_links
 
-    assert inspector.controls, "Expected form controls in index.html"
+    if filename == "index.html":
+        assert inspector.controls, "Expected form controls in index.html"
+        assert inspector.status_live_modes == ["polite"]
+        assert inspector.alert_live_modes == ["assertive"]
+    else:
+        assert "Page not found" in html_text
+        assert 'href="/#report"' in html_text
+
     for tag, control_id in inspector.controls:
         assert control_id, f"Control <{tag}> is missing an id attribute"
         assert control_id in inspector.labels_for, (
@@ -96,8 +105,6 @@ def test_index_html_accessibility_and_csp_hygiene() -> None:
     for src, alt in inspector.images:
         assert alt and alt.strip(), f"Image '{src}' must have non-empty alt text"
 
-    assert inspector.status_live_modes == ["polite"]
-    assert inspector.alert_live_modes == ["assertive"]
     assert inspector.inline_style_found is False
     assert inspector.inline_event_found is False
     assert inspector.inline_script_found is False
@@ -117,9 +124,19 @@ def test_css_and_js_wcag_and_csp_compliance() -> None:
         "eval(",
         "new Function",
     )
-    for name in ("api.js", "views.js", "app.js"):
-        source = (_JS_DIR / name).read_text(encoding="utf-8")
+    js_files = sorted(_JS_DIR.glob("*.js"))
+    assert {p.name for p in js_files} >= {"api.js", "dom.js", "views.js", "views_info.js", "app.js"}
+    combined_js = ""
+    for js_path in js_files:
+        source = js_path.read_text(encoding="utf-8")
+        combined_js += "\n" + source
         line_count = len(source.splitlines())
-        assert line_count < 300, f"{name} is {line_count} lines (must be < 300)"
+        assert line_count < 300, f"{js_path.name} is {line_count} lines (must be < 300)"
         for pattern in forbidden_js_patterns:
-            assert pattern not in source, f"Forbidden DOM/CSP pattern '{pattern}' found in {name}"
+            assert pattern not in source, (
+                f"Forbidden DOM/CSP pattern '{pattern}' found in {js_path.name}"
+            )
+
+    assert "renderNotFoundView" in combined_js
+    assert "Page not found" in combined_js
+    assert "#report" in combined_js

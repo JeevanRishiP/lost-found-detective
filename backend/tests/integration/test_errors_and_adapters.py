@@ -58,6 +58,23 @@ def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
         assert bad_notif.status_code == 400
         assert bad_notif.headers["content-type"].startswith("application/problem+json")
 
+        # Unknown API route returns 404 RFC 7807 JSON (never HTML from static mount)
+        api_404 = client.get("/api/v1/nope")
+        assert api_404.status_code == 404
+        assert api_404.headers["content-type"].startswith("application/problem+json")
+
+        # Unknown web route returns 404 HTML with security headers
+        web_404 = client.get("/nope")
+        assert web_404.status_code == 404
+        assert web_404.headers["content-type"].startswith("text/html")
+        assert "Page not found" in web_404.text
+        assert "content-security-policy" in web_404.headers
+        assert "default-src 'self'" in web_404.headers["content-security-policy"]
+
+        # Docs and OpenAPI remain handled by FastAPI, not static mount
+        assert client.get("/openapi.json").status_code == 200
+        assert client.get("/docs").status_code == 200
+
         # 503 when repository ping fails
         async def _down() -> bool:
             return False
