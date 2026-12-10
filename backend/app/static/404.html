@@ -2,56 +2,69 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="Page not found — Lost &amp; Found Detective."
-    />
-    <meta name="theme-color" content="#F3F5F7" />
-    <link rel="icon" href="data:," />
-    <title>Page not found — Lost &amp; Found Detective</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Page not found — Lost &amp; Found Detective." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F5F7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
     <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Public+Sans:wght@400;600;700&display=swap"
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FFC629'/%3E%3Ccircle cx='14' cy='14' r='6.5' fill='none' stroke='%231D1D1F' stroke-width='2.5'/%3E%3Cpath d='M23.5 23.5l-4.5-4.5' stroke='%231D1D1F' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='2.2' fill='%231D1D1F'/%3E%3C/svg%3E"
     />
+    <title>Page not found — Lost &amp; Found Detective</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <div class="ambient-backdrop" aria-hidden="true"></div>
+
+    <svg class="svg-sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-brand" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2" />
+          <path d="M20 20l-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="11" cy="11" r="2.2" fill="currentColor" />
+        </symbol>
+      </defs>
+    </svg>
+
     <a class="skip-link" href="#main">Skip to main content</a>
 
-    <header class="site-header">
-      <div class="shell header-inner">
-        <div class="brand">
-          <span class="brand-mark" aria-hidden="true">L&amp;F</span>
+    <header class="top-bar glass-chrome">
+      <div class="top-bar-inner">
+        <a class="brand" href="/#home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-brand"></use></svg>
+          </span>
           <span class="brand-title">Lost &amp; Found Detective</span>
-        </div>
-      </div>
+        </a>
 
-      <nav class="site-nav" aria-label="Main">
-        <div class="shell nav-list">
-          <a class="nav-link" href="/#report">Report item</a>
+        <nav class="top-bar-nav" aria-label="Main">
+          <a class="nav-link" href="/#home">Home</a>
+          <a class="nav-link" href="/#report">Report</a>
           <a class="nav-link" href="/#items">My items</a>
           <a class="nav-link" href="/#notifications">Notifications</a>
-        </div>
-      </nav>
+        </nav>
+      </div>
     </header>
 
-    <main id="main" class="shell main-content" tabindex="-1">
-      <section class="view-section" aria-labelledby="heading-not-found">
-        <h1 id="heading-not-found" tabindex="-1">Page not found</h1>
-        <p>The page you requested does not exist or may have been moved.</p>
+    <main id="main" class="main-content not-found-shell" tabindex="-1">
+      <section class="surface-card empty-state" aria-labelledby="heading-not-found">
+        <h1 id="heading-not-found" class="page-title" tabindex="-1">Page not found</h1>
+        <p class="empty-copy">The page you requested does not exist or may have been moved.</p>
         <div class="row-actions">
-          <a class="btn btn-primary" href="/#report">Go to Report an item</a>
+          <a class="btn btn-primary" href="/#home">Go to Recovery desk</a>
+          <a class="btn btn-secondary" href="/#report">Report an item</a>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
-      <div class="shell footer-inner">
+      <div class="footer-inner">
         <p>Lost &amp; Found Detective — Blind ownership checks, stripped image metadata, hashed handover PINs.</p>
-        <p><a class="inline-link" href="/#privacy">Privacy &amp; terms</a></p>
+        <p class="footer-links">
+          <a class="inline-link" href="/#accessibility">Accessibility</a>
+          <a class="inline-link" href="/#privacy">Privacy &amp; terms</a>
+        </p>
       </div>
     </footer>
   </body>

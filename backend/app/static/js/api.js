@@ -18,6 +18,7 @@ export class ApiError extends Error {
 }
 
 const itemsCache = new Map();
+const itemDetailCache = new Map();
 
 export function invalidateItemsCache(userId) {
   if (userId) {
@@ -25,6 +26,7 @@ export function invalidateItemsCache(userId) {
   } else {
     itemsCache.clear();
   }
+  itemDetailCache.clear();
 }
 
 export async function request(path, options = {}) {
@@ -109,12 +111,42 @@ export async function listMyItems(reporterId, force = false) {
   return data.items;
 }
 
-export async function getItem(itemId) {
-  return request(`/api/v1/items/${encodeURIComponent(itemId)}`);
+export async function getItem(itemId, force = false) {
+  if (!force && itemDetailCache.has(itemId)) {
+    return itemDetailCache.get(itemId);
+  }
+  const item = await request(`/api/v1/items/${encodeURIComponent(itemId)}`);
+  itemDetailCache.set(itemId, item);
+  return item;
+}
+
+export async function hydrateMatches(matches) {
+  const ids = new Set();
+  (matches || []).forEach((m) => {
+    if (m.lost_item_id) ids.add(m.lost_item_id);
+    if (m.found_item_id) ids.add(m.found_item_id);
+  });
+  const entries = await Promise.all(
+    Array.from(ids).map(async (id) => [id, await getItem(id).catch(() => null)]),
+  );
+  return new Map(entries);
 }
 
 export async function getItemMatches(itemId) {
   return request(`/api/v1/items/${encodeURIComponent(itemId)}/matches`);
+}
+
+export async function listMatchesForUser(reporterId, force = false) {
+  const items = await listMyItems(reporterId, force);
+  const candidateItems = items.filter((item) => item.status !== "OPEN");
+  const groups = await Promise.all(
+    candidateItems.map((item) => getItemMatches(item.id).catch(() => [])),
+  );
+  const byId = new Map();
+  groups.flat().forEach((match) => {
+    if (!byId.has(match.id)) byId.set(match.id, match);
+  });
+  return { items, matches: Array.from(byId.values()) };
 }
 
 export async function deleteItem(itemId, reporterId) {

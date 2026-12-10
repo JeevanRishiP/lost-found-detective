@@ -94,6 +94,9 @@ def test_html_accessibility_and_csp_hygiene(filename: str) -> None:
         assert 'id="consent"' in html_text
         assert r'pattern="[A-Za-z0-9_.@\-]{3,64}"' in html_text
         assert 'href="#privacy"' in html_text
+        assert 'href="#accessibility"' in html_text
+        assert 'id="verify-dialog"' in html_text
+        assert "<dialog" in html_text
         assert inspector.status_live_modes == ["polite"]
         assert inspector.alert_live_modes == ["assertive"]
     else:
@@ -118,8 +121,26 @@ def test_css_and_js_wcag_and_csp_compliance() -> None:
     css = _STYLES_CSS.read_text(encoding="utf-8")
     assert ":focus-visible" in css
     assert "prefers-reduced-motion: reduce" in css
+    assert "prefers-reduced-transparency" in css
+    assert "prefers-contrast" in css
+    assert "forced-colors" in css
+    assert "@supports not (backdrop-filter" in css
     assert "prefers-color-scheme: dark" in css
     assert "max-width: 600px" in css
+
+    vendor_dir = _STATIC_DIR / "vendor"
+    assert vendor_dir.is_dir(), "Expected vendor directory for third-party effects"
+    vendor_total_bytes = 0
+    for entry in vendor_dir.iterdir():
+        if entry.is_dir():
+            assert (entry / "LICENSE").is_file(), f"Missing LICENSE in {entry}"
+            vendor_total_bytes += sum(f.stat().st_size for f in entry.rglob("*") if f.is_file())
+    assert vendor_total_bytes <= 30 * 1024, (
+        f"Vendored assets {vendor_total_bytes}B exceed 30 KB limit"
+    )
+    assert 'id="shortcuts-dialog"' in (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+    assert (_STATIC_DIR / "manifest.webmanifest").is_file()
 
     forbidden_js_patterns = (
         "innerHTML",
@@ -129,8 +150,33 @@ def test_css_and_js_wcag_and_csp_compliance() -> None:
         "new Function",
         "confirm(",
     )
-    js_files = sorted(_JS_DIR.glob("*.js"))
-    assert {p.name for p in js_files} >= {"api.js", "dom.js", "views.js", "views_info.js", "app.js"}
+    js_files = sorted([*_JS_DIR.rglob("*.js"), *vendor_dir.rglob("*.js")])
+    assert {p.name for p in js_files} >= {
+        "api.js",
+        "dom.js",
+        "components.js",
+        "motion.js",
+        "a11y-prefs.js",
+        "labels.js",
+        "shell.js",
+        "shortcuts.js",
+        "router.js",
+        "app.js",
+        "home.js",
+        "report.js",
+        "report_media.js",
+        "report_preview.js",
+        "items.js",
+        "item_detail.js",
+        "matches.js",
+        "verify.js",
+        "pin.js",
+        "handover.js",
+        "trace.js",
+        "notifications.js",
+        "accessibility.js",
+        "info.js",
+    }
     combined_js = ""
     for js_path in js_files:
         source = js_path.read_text(encoding="utf-8")
@@ -145,5 +191,6 @@ def test_css_and_js_wcag_and_csp_compliance() -> None:
     assert "renderNotFoundView" in combined_js
     assert "renderPrivacyView" in combined_js
     assert '"privacy"' in combined_js
+    assert '"accessibility"' in combined_js
     assert "Page not found" in combined_js
     assert "#report" in combined_js

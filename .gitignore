@@ -22,6 +22,7 @@ node_modules/
 # Local data, uploads, images, datasets
 local_storage/
 *.png
+!backend/app/static/icons/*.png
 *.jpg
 *.jpeg
 *.webp

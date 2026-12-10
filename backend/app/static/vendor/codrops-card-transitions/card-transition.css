@@ -1,0 +1,54 @@
+/*
+ * Calm card entry and heading reveal styles ported from:
+ * - codrops/astro-shop-view-transitions (MIT License): https://github.com/codrops/astro-shop-view-transitions
+ * - codrops/TextBlockTransitions (MIT License): https://github.com/codrops/TextBlockTransitions
+ * Content remains readable at t=0 (opacity: 1); transform-only subtle settle.
+ */
+
+.codrops-word-clip {
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+.codrops-word {
+  display: inline-block;
+  animation: codrops-word-settle 280ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
+  animation-delay: calc(var(--word-i, 0) * 55ms);
+}
+
+.codrops-card-enter {
+  animation: codrops-card-settle 240ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
+  animation-delay: calc(var(--card-i, 0) * 40ms);
+}
+
+@keyframes codrops-word-settle {
+  from {
+    transform: translateY(7px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes codrops-card-settle {
+  from {
+    transform: translateY(8px) scale(0.994);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codrops-word,
+  .codrops-card-enter {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+html[data-reduce-motion="true"] .codrops-word,
+html[data-reduce-motion="true"] .codrops-card-enter {
+  animation: none !important;
+  transform: none !important;
+}
