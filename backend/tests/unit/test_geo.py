@@ -1,0 +1,52 @@
+"""Unit tests for Haversine, fallback geocoder, and Google Maps geocoder."""
+
+import httpx
+import pytest
+
+from app.schemas.common import GeoPoint
+from app.services.geo import FallbackGeoService, GoogleMapsGeoService, haversine_km
+
+
+def test_haversine_km_zero_and_known_distance() -> None:
+    p1 = GeoPoint(lat=12.9718, lng=77.5946)
+    assert haversine_km(p1, p1) == pytest.approx(0.0, abs=1e-9)
+
+    p2 = GeoPoint(lat=13.0617, lng=77.5946)  # ~10 km north
+    dist = haversine_km(p1, p2)
+    assert 9.8 <= dist <= 10.2
+
+
+async def test_fallback_geo_service_known_unknown_and_safe_zone() -> None:
+    geo = FallbackGeoService()
+    lib = await geo.geocode("Near Main Library entrance")
+    union = await geo.geocode("Student Union cafe")
+    unknown = await geo.geocode("Unlisted Street Corner")
+
+    assert lib != union
+    assert unknown == GeoPoint(lat=12.9716, lng=77.5946)
+
+    zone = await geo.suggest_safe_zone(lib)
+    assert zone.name == "Main Library Reception"
+
+
+async def test_google_maps_geo_service_success_and_fallback() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        address = request.url.params.get("address", "")
+        if "broken" in address:
+            return httpx.Response(500, json={"status": "ERROR"})
+        return httpx.Response(
+            200,
+            json={
+                "status": "OK",
+                "results": [{"geometry": {"location": {"lat": 12.999, "lng": 77.611}}}],
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        service = GoogleMapsGeoService(api_key="maps-key", http_client=client)
+        point = await service.geocode("Central Metro Gate")
+        assert point == GeoPoint(lat=12.999, lng=77.611)
+
+        fallback_point = await service.geocode("broken main library")
+        assert fallback_point == GeoPoint(lat=12.9718, lng=77.5946)

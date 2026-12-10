@@ -1,0 +1,101 @@
+"""Object storage adapters (Local filesystem for dev/test, Cloud Storage for prod)."""
+
+import asyncio
+from pathlib import Path, PurePosixPath
+from typing import Protocol
+
+from google.api_core.exceptions import NotFound as GCSNotFound
+from google.cloud import storage
+
+from app.core.errors import BadRequestError
+
+
+class StorageService(Protocol):
+    """Protocol for storing and streaming sanitized item images."""
+
+    async def put_bytes(self, key: str, data: bytes, content_type: str = "image/webp") -> None: ...
+
+    async def get_bytes(self, key: str) -> bytes | None: ...
+
+    async def delete(self, key: str) -> None: ...
+
+
+class LocalStorageService:
+    """Local directory image store for dev/test without Cloud Storage."""
+
+    def __init__(self, base_dir: str | Path) -> None:
+        self._base_dir = Path(base_dir).resolve()
+        self._base_dir.mkdir(parents=True, exist_ok=True)
+
+    def _safe_path(self, key: str) -> Path:
+        posix = PurePosixPath(key)
+        if posix.is_absolute() or ".." in posix.parts or not posix.parts:
+            raise BadRequestError("Invalid storage key.")
+        resolved = (self._base_dir / Path(*posix.parts)).resolve()
+        if not resolved.is_relative_to(self._base_dir):
+            raise BadRequestError("Invalid storage key.")
+        return resolved
+
+    async def put_bytes(self, key: str, data: bytes, content_type: str = "image/webp") -> None:
+        _ = content_type
+        target = self._safe_path(key)
+
+        def _write() -> None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+        await asyncio.to_thread(_write)
+
+    async def get_bytes(self, key: str) -> bytes | None:
+        target = self._safe_path(key)
+
+        def _read() -> bytes | None:
+            if not target.is_file():
+                return None
+            return target.read_bytes()
+
+        return await asyncio.to_thread(_read)
+
+    async def delete(self, key: str) -> None:
+        target = self._safe_path(key)
+
+        def _unlink() -> None:
+            if target.is_file():
+                target.unlink()
+
+        await asyncio.to_thread(_unlink)
+
+
+class GCSStorageService:
+    """Google Cloud Storage adapter; streams bytes via FastAPI without signed URLs."""
+
+    def __init__(self, bucket_name: str, client: storage.Client | None = None) -> None:
+        self._client = client or storage.Client()
+        self._bucket = self._client.bucket(bucket_name)
+
+    async def put_bytes(self, key: str, data: bytes, content_type: str = "image/webp") -> None:
+        def _upload() -> None:
+            blob = self._bucket.blob(key)
+            blob.upload_from_string(data, content_type=content_type)
+
+        await asyncio.to_thread(_upload)
+
+    async def get_bytes(self, key: str) -> bytes | None:
+        def _download() -> bytes | None:
+            blob = self._bucket.blob(key)
+            try:
+                return blob.download_as_bytes()
+            except GCSNotFound:
+                return None
+
+        return await asyncio.to_thread(_download)
+
+    async def delete(self, key: str) -> None:
+        def _delete() -> None:
+            blob = self._bucket.blob(key)
+            try:
+                blob.delete()
+            except GCSNotFound:
+                return
+
+        await asyncio.to_thread(_delete)

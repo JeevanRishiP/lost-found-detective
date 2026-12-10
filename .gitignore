@@ -1,0 +1,36 @@
+# Virtual environments and Python artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# JS / Node
+node_modules/
+
+# Local data, uploads, images, datasets
+local_storage/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.csv
+*.parquet
+*.db
+*.sqlite
+
+# OS artifacts
+.DS_Store
+Thumbs.db
