@@ -1,13 +1,16 @@
 """Tests for HTTP error handlers (500, 503, 422 JSON, 404, 400) and adapter selection."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.core.security import HSTS_HEADER_VALUE
 from app.dependencies import build_container
 from app.main import create_app
+from app.services.image_guard import MAX_IMAGE_BYTES
 
 
 def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
@@ -77,6 +80,33 @@ def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
         assert api_404.status_code == 404
         assert api_404.headers["content-type"].startswith("application/problem+json")
 
+        # DELETE /api/v1/items/* always carries Cache-Control: no-store even on 404
+        del_404 = client.delete(
+            "/api/v1/items/missing-id",
+            headers={"X-Reporter-ID": "user-1"},
+        )
+        assert del_404.status_code == 404
+        assert del_404.headers.get("cache-control") == "no-store"
+
+        # Oversized image (> 5 MB) returns 413 RFC 7807 without invoking Pillow decode
+        oversized = b"\x89PNG\r\n\x1a\n" + b"0" * MAX_IMAGE_BYTES
+        with patch("app.services.image_guard.Image.open", side_effect=AssertionError("no decode")):
+            too_large = client.post(
+                "/api/v1/items",
+                data={
+                    "type": "FOUND",
+                    "reporter_id": "finder-big",
+                    "title": "Oversized Photo Report",
+                    "description": "Testing server upload size enforcement before Pillow decode.",
+                    "location_label": "Main Library",
+                    "event_timestamp": datetime.now(UTC).isoformat(),
+                    "consent": "true",
+                },
+                files={"image": ("huge.png", oversized, "image/png")},
+            )
+        assert too_large.status_code == 413
+        assert too_large.headers["content-type"].startswith("application/problem+json")
+
         # Unknown web route returns 404 HTML with security headers
         web_404 = client.get("/nope")
         assert web_404.status_code == 404
@@ -84,6 +114,7 @@ def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
         assert "Page not found" in web_404.text
         assert "content-security-policy" in web_404.headers
         assert "default-src 'self'" in web_404.headers["content-security-policy"]
+        assert "strict-transport-security" not in web_404.headers
 
         # Docs and OpenAPI remain handled by FastAPI, not static mount
         assert client.get("/openapi.json").status_code == 200
@@ -97,6 +128,19 @@ def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
         ready_503 = client.get("/ready")
         assert ready_503.status_code == 503
         assert ready_503.headers["content-type"].startswith("application/problem+json")
+
+
+def test_prod_env_emits_hsts_header(tmp_path: Path) -> None:
+    settings = Settings(
+        ENV="prod",
+        RATE_LIMIT_ENABLED=False,
+        LOCAL_STORAGE_DIR=str(tmp_path / "storage"),
+        HANDOVER_PEPPER="prod-hsts-pepper",
+    )
+    with TestClient(create_app(settings)) as client:
+        res = client.get("/health")
+        assert res.status_code == 200
+        assert res.headers.get("strict-transport-security") == HSTS_HEADER_VALUE
 
 
 def test_build_container_selects_cloud_adapters_when_configured(tmp_path: Path) -> None:

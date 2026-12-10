@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.health import router as health_router
@@ -16,7 +17,7 @@ from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.errors import NotFoundError, register_exception_handlers
 from app.core.logging import configure_logging, get_logger, request_id_var
-from app.core.security import SECURITY_HEADERS
+from app.core.security import security_headers_for_env
 from app.dependencies import build_container
 
 logger = get_logger(__name__)
@@ -49,6 +50,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
 
+    security_headers = security_headers_for_env(resolved_settings.ENV)
+
+    app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.allowed_origins_list,
@@ -75,13 +79,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             request_id_var.reset(token)
 
-        for header_name, header_value in SECURITY_HEADERS.items():
+        for header_name, header_value in security_headers.items():
             response.headers[header_name] = header_value
         response.headers["X-Request-ID"] = req_id
 
         path = request.url.path
-        if "/verify/" in path or "/handover/" in path:
+        if (
+            "/verify/" in path
+            or "/handover/" in path
+            or (request.method == "DELETE" and path.startswith("/api/v1/items/"))
+        ):
             response.headers["Cache-Control"] = "no-store"
+        elif (
+            path == "/styles.css" or (path.startswith("/js/") and path.endswith(".js"))
+        ) and response.status_code < 400:
+            response.headers["Cache-Control"] = "public, max-age=3600"
 
         latency_ms = max(0, round((time.perf_counter() - start) * 1000))
         logger.info(

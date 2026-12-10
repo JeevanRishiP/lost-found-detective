@@ -1,12 +1,14 @@
 """Unit tests for image validation, resizing, and EXIF stripping."""
 
+import asyncio
 import io
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
 
 from app.core.errors import BadRequestError, InvalidImageError, PayloadTooLargeError
-from app.services.image_guard import MAX_IMAGE_BYTES, sanitize_image
+from app.services.image_guard import MAX_IMAGE_BYTES, sanitize_image, sanitize_image_async
 from tests.conftest import make_png_bytes
 
 
@@ -85,3 +87,20 @@ def test_sanitize_image_rejects_decompression_bombs_and_truncated_jpeg(
     with pytest.raises(InvalidImageError) as trunc_exc:
         sanitize_image(truncated_jpeg)
     assert trunc_exc.value.status_code == 400
+
+
+async def test_sanitize_image_async_offloads_pillow_and_guards_size_first() -> None:
+    oversized = b"\x89PNG\r\n\x1a\n" + b"0" * MAX_IMAGE_BYTES
+    with (
+        patch("app.services.image_guard.Image.open", side_effect=AssertionError("no decode")),
+        pytest.raises(PayloadTooLargeError),
+    ):
+        await sanitize_image_async(oversized)
+
+    png = make_png_bytes(width=120, height=80)
+    with patch("app.services.image_guard.asyncio.to_thread", wraps=asyncio.to_thread) as spy:
+        result = await sanitize_image_async(png)
+    spy.assert_awaited_once()
+    assert result.content_type == "image/webp"
+    assert result.width == 120
+    assert result.height == 80

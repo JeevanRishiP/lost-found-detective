@@ -314,8 +314,7 @@ input[type="file"] {
 }
 
 input[aria-invalid="true"],
-textarea[aria-invalid="true"],
-select[aria-invalid="true"] {
+textarea[aria-invalid="true"] {
   border-color: var(--danger);
 }
 

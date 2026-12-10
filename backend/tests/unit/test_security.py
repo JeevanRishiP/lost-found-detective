@@ -5,12 +5,14 @@ import pytest
 from app.core.config import Settings
 from app.core.errors import RateLimitExceededError
 from app.core.security import (
+    HSTS_HEADER_VALUE,
     SECURITY_HEADERS,
     SlidingWindowRateLimiter,
     generate_pin,
     generate_salt,
     hash_pin,
     redact_pii,
+    security_headers_for_env,
     verify_pin,
     wrap_user_input,
 )
@@ -116,3 +118,13 @@ def test_security_headers_csp_directives() -> None:
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
     ]
+    assert SECURITY_HEADERS["X-Content-Type-Options"] == "nosniff"
+    assert SECURITY_HEADERS["X-Frame-Options"] == "DENY"
+    assert SECURITY_HEADERS["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert SECURITY_HEADERS["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
+
+    dev_headers = security_headers_for_env("dev")
+    assert "Strict-Transport-Security" not in dev_headers
+
+    prod_headers = security_headers_for_env("prod")
+    assert prod_headers["Strict-Transport-Security"] == HSTS_HEADER_VALUE

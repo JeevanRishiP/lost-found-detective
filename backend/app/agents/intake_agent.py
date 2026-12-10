@@ -24,7 +24,7 @@ from app.schemas.item import InternalItem, ItemCreateRequest, PrivateVaultTrait
 from app.schemas.match import MatchResponse
 from app.schemas.notification import NotificationRecord
 from app.services.geo import GeoService
-from app.services.image_guard import SanitizedImage, sanitize_image
+from app.services.image_guard import SanitizedImage, sanitize_image_async
 from app.services.storage import StorageService
 
 
@@ -235,7 +235,9 @@ class IntakeAgent:
     ) -> tuple[InternalItem, list[MatchResponse]]:
         total_start = time.perf_counter()
         clean_title, clean_desc, clean_note, pii_redacted_count = self._redact_form_text(form)
-        sanitized_image = sanitize_image(image_bytes) if image_bytes is not None else None
+        sanitized_image = (
+            await sanitize_image_async(image_bytes) if image_bytes is not None else None
+        )
 
         geo_point, analysis, analyze_status = await self._geocode_and_analyze(
             form,

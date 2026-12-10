@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from google.api_core.exceptions import NotFound as GCSNotFound
-from google.cloud import storage
+from google.cloud.storage import Client as GCSClient
 
 from app.core.errors import BadRequestError
 
@@ -91,8 +91,8 @@ class LocalStorageService:
 class GCSStorageService:
     """Google Cloud Storage adapter; streams bytes via FastAPI without signed URLs."""
 
-    def __init__(self, bucket_name: str, client: storage.Client | None = None) -> None:
-        self._client = client or storage.Client()
+    def __init__(self, bucket_name: str, client: GCSClient | None = None) -> None:
+        self._client = client or GCSClient()
         self._bucket = self._client.bucket(bucket_name)
 
     async def put_bytes(self, key: str, data: bytes, content_type: str = "image/webp") -> None:

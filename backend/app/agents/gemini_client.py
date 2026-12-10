@@ -2,6 +2,7 @@
 
 from google import genai
 from google.genai import types
+from PIL import Image
 
 from app.agents.base import (
     GradingResult,
@@ -42,14 +43,14 @@ class GeminiAIClient:
         user_category: ItemCategory,
         image_bytes: bytes | None,
         image_mime_type: str | None,
-    ) -> list[str | types.Part]:
+    ) -> list[str | Image.Image | types.File | types.Part]:
         prompt = (
             f"item_type: {item_type.value}\n"
             f"user_selected_category: {user_category.value}\n"
             f"title: {wrap_user_input(title)}\n"
             f"description: {wrap_user_input(description)}"
         )
-        contents: list[str | types.Part] = [prompt]
+        contents: list[str | Image.Image | types.File | types.Part] = [prompt]
         if image_bytes and image_mime_type:
             contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime_type))
         return contents

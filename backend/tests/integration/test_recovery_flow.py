@@ -270,6 +270,30 @@ def test_static_frontend_and_js_served_with_csp(tmp_path: Path) -> None:
         assert "permissions-policy" in index_res.headers
         assert "Lost &amp; Found Detective" in index_res.text
 
-        js_res = client.get("/js/app.js")
+        js_res = client.get("/js/app.js", headers={"Accept-Encoding": "gzip"})
         assert js_res.status_code == 200
         assert "javascript" in js_res.headers["content-type"]
+        assert js_res.headers.get("cache-control") == "public, max-age=3600"
+        assert js_res.headers.get("content-encoding") == "gzip"
+
+        css_res = client.get("/styles.css", headers={"Accept-Encoding": "gzip"})
+        assert css_res.status_code == 200
+        assert "text/css" in css_res.headers["content-type"]
+        assert css_res.headers.get("cache-control") == "public, max-age=3600"
+        assert css_res.headers.get("content-encoding") == "gzip"
+
+        missing_js = client.get("/js/missing-module.js")
+        assert missing_js.status_code == 404
+        assert missing_js.headers.get("cache-control") != "public, max-age=3600"
+
+        # Small responses (< 500 bytes) are not compressed by GZipMiddleware
+        small_res = client.get("/health", headers={"Accept-Encoding": "gzip"})
+        assert small_res.status_code == 200
+        assert small_res.headers.get("content-encoding") is None
+
+        # Large API JSON responses (>= 500 bytes) are gzipped
+        client.post("/api/v1/demo/seed")
+        items_res = client.get("/api/v1/items", headers={"Accept-Encoding": "gzip"})
+        assert items_res.status_code == 200
+        assert items_res.headers.get("content-encoding") == "gzip"
+        assert len(items_res.json()["items"]) == 4

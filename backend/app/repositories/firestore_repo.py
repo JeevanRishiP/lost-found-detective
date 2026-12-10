@@ -55,6 +55,7 @@ class FirestoreRepository:
         offset: int = 0,
     ) -> tuple[list[InternalItem], int]:
         col = self._client.collection("items")
+        query: firestore.AsyncQuery | firestore.AsyncCollectionReference
         # Query by at most ONE equality field to avoid requiring composite indexes.
         if reporter_id is not None:
             query = col.where(filter=FieldFilter("reporter_id", "==", reporter_id))

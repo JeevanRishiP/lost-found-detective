@@ -1,5 +1,6 @@
 """Image validation, EXIF stripping, resizing, and WEBP re-encoding."""
 
+import asyncio
 import io
 import uuid
 import warnings
@@ -35,8 +36,7 @@ def _has_supported_magic_bytes(raw_bytes: bytes) -> bool:
     return len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP"
 
 
-def sanitize_image(raw_bytes: bytes) -> SanitizedImage:
-    """Validate uploaded image bytes, strip metadata/EXIF, resize, and re-encode to WEBP."""
+def _preflight_image_bytes(raw_bytes: bytes) -> None:
     if len(raw_bytes) > MAX_IMAGE_BYTES:
         raise PayloadTooLargeError("Photo is larger than 5 MB. Choose a smaller photo.")
     if not raw_bytes:
@@ -44,6 +44,8 @@ def sanitize_image(raw_bytes: bytes) -> SanitizedImage:
     if not _has_supported_magic_bytes(raw_bytes):
         raise InvalidImageError("Unsupported image format. Upload a JPEG, PNG, or WEBP photo.")
 
+
+def _encode_sanitized_webp(raw_bytes: bytes) -> SanitizedImage:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -81,3 +83,15 @@ def sanitize_image(raw_bytes: bytes) -> SanitizedImage:
         width=width,
         height=height,
     )
+
+
+def sanitize_image(raw_bytes: bytes) -> SanitizedImage:
+    """Validate uploaded image bytes, strip metadata/EXIF, resize, and re-encode to WEBP."""
+    _preflight_image_bytes(raw_bytes)
+    return _encode_sanitized_webp(raw_bytes)
+
+
+async def sanitize_image_async(raw_bytes: bytes) -> SanitizedImage:
+    """Validate upload bounds/header and offload Pillow re-encoding off the event loop."""
+    _preflight_image_bytes(raw_bytes)
+    return await asyncio.to_thread(_encode_sanitized_webp, raw_bytes)

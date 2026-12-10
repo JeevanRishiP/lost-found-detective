@@ -10,7 +10,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from app.agents.matcher_agent import to_match_response
-from app.core.errors import AppError, ConflictError, ForbiddenError, NotFoundError
+from app.core.errors import (
+    AppError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    PayloadTooLargeError,
+)
 from app.core.logging import get_logger
 from app.dependencies import ContainerDep, enforce_rate_limit
 from app.schemas.common import (
@@ -97,6 +103,8 @@ async def create_item(
     if image is not None:
         raw = await image.read(MAX_IMAGE_BYTES + 1)
         if not (image.filename == "" and len(raw) == 0):
+            if len(raw) > MAX_IMAGE_BYTES:
+                raise PayloadTooLargeError("Photo is larger than 5 MB. Choose a smaller photo.")
             image_bytes = raw
 
     item, matches = await container.intake_agent.run(form_req, image_bytes=image_bytes)
