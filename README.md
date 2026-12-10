@@ -52,6 +52,7 @@ Active adapters are exposed at `GET /health` and verified for readiness at `GET 
 - **Forms, Status & Imagery**: Every control has a `<label for>`, validation links via `aria-describedby` and `aria-invalid="true"`, async feedback uses polite `role="status"` and assertive `role="alert"` live regions, match scores render with native `<meter>` bars, and every item image uses its generated `alt_text`.
 - **Keyboard, Contrast & Mobile**: High-contrast light/dark themes (`>= 4.5:1`), `3px` `:focus-visible` outlines, `@media (prefers-reduced-motion: reduce)`, `>= 44x44 px` touch targets, and responsive stacking down to `375 px` width.
 - **First-Load Demo UX**: Click **Load demo data** on `#report` (`POST /api/v1/demo/seed`) to load 4 matching items (`demo-claimant` and `demo-finder`) and walk through matching, 3-question verification, PIN issuance, handover confirmation, and the 4-agent decision trace.
+- **Live Browser Verification**: Verified in headless Chromium at `1280x800` (desktop) and `375x812` (mobile) across all views (`#report`, `#items`, `#matches`, `#verify`, `#handover`, `#trace`, `#notifications`) with zero console errors, zero HTTP >= 400 responses, zero CSP violations, zero horizontal overflow (`scrollWidth == innerWidth`), `>= 44x44 px` touch targets, `>= 16 px` input font sizes, `prefers-reduced-motion: reduce` (`animationName: none`), and full keyboard-only skip-link (`#main`), focus-transfer, verification, PIN copy, handover, and mark-read flows.
 
 ## Testing & Quality Metrics
 

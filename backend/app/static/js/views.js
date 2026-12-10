@@ -69,8 +69,9 @@ export function renderMatchRow(match, userId) {
 }
 
 export function renderReportResult(container, item, matches, userId) {
+  const heading = el("h3", { tabindex: "-1", text: `Indexed: ${item.title}` });
   const kids = [
-    el("h3", { text: `Indexed: ${item.title}` }),
+    heading,
     el("p", { className: "mono-meta", text: `${item.type} · ${item.category} · ${item.location_label} · ${item.status}` }),
     el("p", { text: item.public_summary }),
   ];
@@ -154,17 +155,16 @@ export function renderVerifyView(container, session, onSubmit) {
   form.append(el("div", { className: "form-actions" }, [submitBtn]));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    let invalid = false;
+    let firstInvalid = null;
     fields.forEach(({ input, errNode }) => {
       const ok = input.value.trim().length > 0;
       input.setAttribute("aria-invalid", ok ? "false" : "true");
       errNode.textContent = ok ? "" : "Enter your answer before submitting.";
       errNode.hidden = ok;
-      if (!ok) invalid = true;
+      if (!ok && !firstInvalid) firstInvalid = input;
     });
-    if (!invalid) {
-      await onSubmit(fields.map(({ q, input }) => ({ question_id: q.question_id, answer: input.value.trim() })), submitBtn, resultWrap, attemptsMeta);
-    }
+    if (firstInvalid) { firstInvalid.focus(); return; }
+    await onSubmit(fields.map(({ q, input }) => ({ question_id: q.question_id, answer: input.value.trim() })), submitBtn, resultWrap, attemptsMeta);
   });
 
   container.append(header, form, resultWrap);
@@ -233,6 +233,7 @@ export function renderHandoverView(container, onConfirm) {
     pinErr.textContent = ok ? "" : "Enter the exact 6-digit PIN from the Claimant.";
     pinErr.hidden = ok;
     if (ok) await onConfirm(pin, btn, resultWrap);
+    else pinInput.focus();
   });
   container.append(header, form, resultWrap);
   return heading;

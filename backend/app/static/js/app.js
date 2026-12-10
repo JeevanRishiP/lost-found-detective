@@ -253,7 +253,10 @@ function wireReportForm() {
     setFieldError("item-desc", "desc-error", desc.length >= 10 ? "" : "Description must be at least 10 characters.");
     setFieldError("item-location", "location-error", location.length >= 3 ? "" : "Location must be at least 3 characters.");
     setFieldError("item-time", "time-error", timeVal ? "" : "Choose when the item was lost or found.");
-    if (title.length < 3 || desc.length < 10 || location.length < 3 || !timeVal) return;
+    if (title.length < 3 || desc.length < 10 || location.length < 3 || !timeVal) {
+      $("report-form").querySelector('[aria-invalid="true"]')?.focus();
+      return;
+    }
 
     const formData = new FormData($("report-form"));
     formData.set("reporter_id", validUserId);
@@ -271,6 +274,7 @@ function wireReportForm() {
       const count = res.matches.length;
       setStatus(count ? `Item indexed. ${count} match${count === 1 ? "" : "es"} found.` : "Item indexed. No matches found yet.");
       refreshUnreadBadge();
+      $("report-result").querySelector("h3")?.focus();
     });
   });
 }
