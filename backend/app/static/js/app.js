@@ -61,9 +61,16 @@ function updateNavCurrent(routeName) {
 function clearPreview() {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = null;
-  $("photo-preview-wrap").hidden = true;
-  $("photo-preview-img").src = "";
-  $("photo-preview-img").alt = "";
+  const wrap = $("photo-preview-wrap");
+  wrap.replaceChildren();
+  wrap.hidden = true;
+}
+
+function showPreviewImage(src, altText) {
+  const wrap = $("photo-preview-wrap");
+  const img = views.el("img", { className: "item-thumb", src, alt: altText });
+  wrap.replaceChildren(img);
+  wrap.hidden = false;
 }
 
 async function refreshUnreadBadge() {
@@ -215,13 +222,11 @@ function wireReportForm() {
       return;
     }
     previewUrl = URL.createObjectURL(file);
-    $("photo-preview-img").src = previewUrl;
-    $("photo-preview-img").alt = "Selected item photo preview";
-    $("photo-preview-wrap").hidden = false;
+    showPreviewImage(previewUrl, "Preview of item photo selected for upload");
   });
 
   $("load-demo-btn").addEventListener("click", () =>
-    runBusyAction($("view-report"), $("load-demo-btn"), "Loading demo…", "Load demo data", async () => {
+    runBusyAction($("view-report"), $("load-demo-btn"), "Loading demo…", "Load Demo Scenario", async () => {
       setStatus("Loading demo items and running agents…");
       const res = await api.seedDemoData();
       setStatus(`${res.message} (${res.matches.length} matches ready for demo-claimant.)`);
@@ -254,9 +259,7 @@ function wireReportForm() {
       const res = await api.createItem(formData, getUserId());
       if (res.item.has_image && res.item.image_url) {
         clearPreview();
-        $("photo-preview-img").src = res.item.image_url;
-        $("photo-preview-img").alt = res.item.alt_text;
-        $("photo-preview-wrap").hidden = false;
+        showPreviewImage(res.item.image_url, res.item.alt_text);
       }
       views.renderReportResult($("report-result"), res.item, res.matches, getUserId());
       const count = res.matches.length;
@@ -269,6 +272,14 @@ function wireReportForm() {
 function init() {
   wireReportForm();
   $("user-id-input").addEventListener("change", () => {
+    const raw = ($("user-id-input").value || "").trim();
+    const ok = USER_ID_RE.test(raw);
+    setFieldError(
+      "user-id-input",
+      "user-id-error",
+      ok ? "" : "User ID must be 3-64 characters using letters, numbers, or . _ @ -.",
+    );
+    if (!ok) return;
     refreshUnreadBadge();
     if (window.location.hash && window.location.hash !== "#report") navigate();
   });

@@ -209,6 +209,9 @@ def test_static_frontend_and_js_served_with_csp(tmp_path: Path) -> None:
         assert index_res.status_code == 200
         assert "text/html" in index_res.headers["content-type"]
         assert "default-src 'self'" in index_res.headers["content-security-policy"]
+        assert index_res.headers["x-content-type-options"] == "nosniff"
+        assert index_res.headers["x-frame-options"] == "DENY"
+        assert "permissions-policy" in index_res.headers
         assert "Lost &amp; Found Detective" in index_res.text
 
         js_res = client.get("/js/app.js")

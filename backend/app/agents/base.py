@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.logging import get_logger
 from app.schemas.common import AgentActionStatus, ItemCategory, ItemType
@@ -25,8 +25,16 @@ class ItemAnalysisResult(BaseModel):
     category: ItemCategory
     attributes: ItemAttributes
     public_summary: str = Field(min_length=1, max_length=400)
-    alt_text: str = Field(min_length=1, max_length=140)
+    alt_text: str = Field(min_length=1)
     private_vault_traits: list[ExtractedTrait] = Field(default_factory=list)
+
+    @field_validator("alt_text")
+    @classmethod
+    def _truncate_alt_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) <= 140:
+            return cleaned
+        return cleaned[:137].rstrip() + "..."
 
 
 class MatchExplanationResult(BaseModel):

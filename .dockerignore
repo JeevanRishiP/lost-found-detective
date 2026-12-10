@@ -14,5 +14,4 @@ node_modules
 local_storage
 backend/tests
 .DS_Store
-MASTER_TECHNICAL_SPECIFICATION.md
 README.md

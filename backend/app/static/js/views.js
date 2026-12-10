@@ -96,7 +96,7 @@ export function renderItemsView(container, items, onRefresh) {
 
   if (!items.length) {
     container.append(
-      el("p", { text: "No items found for this ID yet. Report a lost or found item, or load demo data on the Report view." }),
+      el("p", { text: "No items found for this ID yet. Report a lost or found item, or click Load Demo Scenario on the Report view." }),
       el("a", { className: "btn btn-primary", href: "#report", text: "Report an item" }),
     );
     return heading;

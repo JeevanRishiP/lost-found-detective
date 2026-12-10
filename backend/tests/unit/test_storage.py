@@ -1,11 +1,14 @@
-"""Unit tests for local storage service safety and round-trip."""
+"""Unit tests for local and GCS storage service safety and round-trip."""
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
+from google.api_core.exceptions import NotFound as GCSNotFound
 
 from app.core.errors import BadRequestError
-from app.services.storage import LocalStorageService
+from app.services.storage import GCSStorageService, LocalStorageService
 
 
 async def test_local_storage_put_get_delete(tmp_path: Path) -> None:
@@ -14,6 +17,8 @@ async def test_local_storage_put_get_delete(tmp_path: Path) -> None:
     assert await store.get_bytes("items/test.webp") == b"webp-bytes"
     await store.delete("items/test.webp")
     assert await store.get_bytes("items/test.webp") is None
+    # Deleting non-existent key is a safe no-op
+    await store.delete("items/test.webp")
 
 
 async def test_local_storage_blocks_path_traversal(tmp_path: Path) -> None:
@@ -22,3 +27,24 @@ async def test_local_storage_blocks_path_traversal(tmp_path: Path) -> None:
         await store.put_bytes("../escape.webp", b"bad")
     with pytest.raises(BadRequestError):
         await store.get_bytes("/etc/passwd")
+
+
+async def test_gcs_storage_service_with_mock_client() -> None:
+    blob = MagicMock()
+    blob.download_as_bytes.return_value = b"gcs-webp"
+    bucket = MagicMock()
+    bucket.blob.return_value = blob
+    client = SimpleNamespace(bucket=MagicMock(return_value=bucket))
+
+    gcs = GCSStorageService(bucket_name="my-bucket", client=client)
+    await gcs.put_bytes("items/a.webp", b"gcs-webp", content_type="image/webp")
+    blob.upload_from_string.assert_called_once_with(b"gcs-webp", content_type="image/webp")
+
+    assert await gcs.get_bytes("items/a.webp") == b"gcs-webp"
+    await gcs.delete("items/a.webp")
+    blob.delete.assert_called_once()
+
+    blob.download_as_bytes.side_effect = GCSNotFound("missing")
+    blob.delete.side_effect = GCSNotFound("missing")
+    assert await gcs.get_bytes("items/missing.webp") is None
+    await gcs.delete("items/missing.webp")

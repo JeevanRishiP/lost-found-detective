@@ -143,13 +143,21 @@ h3 {
 p {
   margin: 0 0 0.75rem;
   max-width: 70ch;
+  overflow-wrap: anywhere;
+}
+
+.row-title,
+.mono-meta,
+a {
+  overflow-wrap: anywhere;
 }
 
 .user-control {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  min-width: 14rem;
+  width: 100%;
+  max-width: 22rem;
 }
 
 .user-control label {
@@ -565,4 +573,22 @@ select[aria-invalid="true"] {
 
 [hidden] {
   display: none !important;
+}
+
+@media (max-width: 600px) {
+  .view-section {
+    padding: 1rem;
+  }
+
+  .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pin-value {
+    font-size: 2rem;
+  }
+
+  .score-meter {
+    min-width: 120px;
+  }
 }

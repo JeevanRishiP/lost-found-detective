@@ -32,6 +32,10 @@ async def test_fallback_geo_service_known_unknown_and_safe_zone() -> None:
 async def test_google_maps_geo_service_success_and_fallback() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         address = request.url.params.get("address", "")
+        if "zero" in address:
+            return httpx.Response(200, json={"status": "ZERO_RESULTS", "results": []})
+        if "timeout" in address:
+            raise httpx.TimeoutException("Timed out")
         if "broken" in address:
             return httpx.Response(500, json={"status": "ERROR"})
         return httpx.Response(
@@ -48,5 +52,14 @@ async def test_google_maps_geo_service_success_and_fallback() -> None:
         point = await service.geocode("Central Metro Gate")
         assert point == GeoPoint(lat=12.999, lng=77.611)
 
+        zero_point = await service.geocode("zero student union")
+        assert zero_point == GeoPoint(lat=12.9732, lng=77.5960)
+
+        timeout_point = await service.geocode("timeout cafeteria")
+        assert timeout_point == GeoPoint(lat=12.9725, lng=77.5952)
+
         fallback_point = await service.geocode("broken main library")
         assert fallback_point == GeoPoint(lat=12.9718, lng=77.5946)
+
+        zone = await service.suggest_safe_zone(fallback_point)
+        assert zone.name == "Main Library Reception"

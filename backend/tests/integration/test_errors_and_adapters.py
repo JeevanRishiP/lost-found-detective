@@ -1,0 +1,93 @@
+"""Tests for HTTP error handlers (500, 503, 422 JSON, 404, 400) and adapter selection."""
+
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.dependencies import build_container
+from app.main import create_app
+
+
+def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
+    settings = Settings(
+        ENV="test",
+        RATE_LIMIT_ENABLED=False,
+        LOCAL_STORAGE_DIR=str(tmp_path / "storage"),
+        HANDOVER_PEPPER="errors-pepper",
+    )
+    app = create_app(settings)
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        # 500 internal error never returns tracebacks
+        original_get_item = app.state.container.repo.get_item
+
+        async def _boom(_item_id: str) -> None:
+            raise RuntimeError("unexpected failure")
+
+        app.state.container.repo.get_item = _boom
+        err_500 = client.get("/api/v1/items/boom-id")
+        app.state.container.repo.get_item = original_get_item
+        assert err_500.status_code == 500
+        assert err_500.headers["content-type"].startswith("application/problem+json")
+        assert "unexpected failure" not in err_500.text
+        assert err_500.json()["title"] == "Internal Server Error"
+
+        # 422 JSON RequestValidationError
+        err_422 = client.post(
+            "/api/v1/matches/fake-match/handover/confirm",
+            json={"finder_id": "finder-1", "pin": "abc"},
+        )
+        assert err_422.status_code == 422
+        assert err_422.headers["content-type"].startswith("application/problem+json")
+        assert len(err_422.json()["field_errors"]) >= 1
+
+        # 404 on missing image, matches, trace, and notification
+        assert client.get("/api/v1/items/missing/image").status_code == 404
+        assert client.get("/api/v1/items/missing/matches").status_code == 404
+        assert client.get("/api/v1/matches/missing/trace").status_code == 404
+        notif_missing = client.patch(
+            "/api/v1/notifications/missing/read",
+            json={"user_id": "user-1"},
+        )
+        assert notif_missing.status_code == 404
+
+        # 400 invalid user_id on notifications query
+        bad_notif = client.get("/api/v1/notifications", params={"user_id": "bad user!"})
+        assert bad_notif.status_code == 400
+        assert bad_notif.headers["content-type"].startswith("application/problem+json")
+
+        # 503 when repository ping fails
+        async def _down() -> bool:
+            return False
+
+        app.state.container.repo.ping = _down
+        ready_503 = client.get("/ready")
+        assert ready_503.status_code == 503
+        assert ready_503.headers["content-type"].startswith("application/problem+json")
+
+
+def test_build_container_selects_cloud_adapters_when_configured(tmp_path: Path) -> None:
+    settings = Settings(
+        ENV="test",
+        USE_FIRESTORE=True,
+        GCP_PROJECT_ID="test-gcp-project",
+        GCS_BUCKET_NAME="test-gcs-bucket",
+        GOOGLE_MAPS_API_KEY="test-maps-key",
+        GEMINI_API_KEY="test-gemini-key",
+        LOCAL_STORAGE_DIR=str(tmp_path / "storage"),
+        HANDOVER_PEPPER="prod-adapter-pepper",
+    )
+    with (
+        patch("app.dependencies.FirestoreRepository", return_value=MagicMock()),
+        patch("app.dependencies.GCSStorageService", return_value=MagicMock()),
+        patch("app.dependencies.GeminiAIClient", return_value=MagicMock()),
+    ):
+        container = build_container(settings)
+        assert container.adapters == {
+            "repository": "FirestoreRepository",
+            "storage": "GCSStorageService",
+            "geo": "GoogleMapsGeoService",
+            "ai": "GeminiAIClient",
+        }

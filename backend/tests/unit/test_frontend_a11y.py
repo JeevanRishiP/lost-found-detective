@@ -1,23 +1,27 @@
-"""Static HTML accessibility and CSP compliance unit tests."""
+"""Static HTML, CSS, and ES-module accessibility and CSP compliance unit tests."""
 
 from html.parser import HTMLParser
 from pathlib import Path
 
-_INDEX_HTML = Path(__file__).resolve().parents[2] / "app" / "static" / "index.html"
-_JS_DIR = Path(__file__).resolve().parents[2] / "app" / "static" / "js"
+_STATIC_DIR = Path(__file__).resolve().parents[2] / "app" / "static"
+_INDEX_HTML = _STATIC_DIR / "index.html"
+_STYLES_CSS = _STATIC_DIR / "styles.css"
+_JS_DIR = _STATIC_DIR / "js"
 
 
 class _A11yHTMLInspector(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.html_lang: str | None = None
-        self.h1_count = 0
-        self.landmarks: set[str] = set()
+        self.headings: list[int] = []
+        self.landmarks: dict[str, str | None] = {}
+        self.nav_aria_label: str | None = None
         self.skip_links: list[str] = []
         self.labels_for: set[str] = set()
         self.controls: list[tuple[str, str | None]] = []
-        self.role_status_count = 0
-        self.role_alert_count = 0
+        self.images: list[tuple[str | None, str | None]] = []
+        self.status_live_modes: list[str | None] = []
+        self.alert_live_modes: list[str | None] = []
         self.inline_style_found = False
         self.inline_event_found = False
         self.inline_script_found = False
@@ -33,10 +37,12 @@ class _A11yHTMLInspector(HTMLParser):
 
         if tag == "html":
             self.html_lang = attr_map.get("lang")
-        elif tag == "h1":
-            self.h1_count += 1
+        elif tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self.headings.append(int(tag[1:]))
         elif tag in {"header", "nav", "main", "footer"}:
-            self.landmarks.add(tag)
+            self.landmarks[tag] = attr_map.get("id")
+            if tag == "nav":
+                self.nav_aria_label = attr_map.get("aria-label")
         elif tag == "a" and "skip-link" in (attr_map.get("class") or ""):
             if attr_map.get("href"):
                 self.skip_links.append(attr_map["href"] or "")
@@ -45,14 +51,16 @@ class _A11yHTMLInspector(HTMLParser):
                 self.labels_for.add(attr_map["for"] or "")
         elif tag in {"input", "select", "textarea"}:
             self.controls.append((tag, attr_map.get("id")))
+        elif tag == "img":
+            self.images.append((attr_map.get("src"), attr_map.get("alt")))
         elif tag == "script" and not attr_map.get("src"):
             self._in_script_without_src = True
 
         role = attr_map.get("role")
         if role == "status":
-            self.role_status_count += 1
+            self.status_live_modes.append(attr_map.get("aria-live"))
         elif role == "alert":
-            self.role_alert_count += 1
+            self.alert_live_modes.append(attr_map.get("aria-live"))
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "script":
@@ -69,9 +77,14 @@ def test_index_html_accessibility_and_csp_hygiene() -> None:
     inspector.feed(html_text)
 
     assert inspector.html_lang == "en"
-    assert inspector.h1_count == 1
-    assert {"header", "nav", "main", "footer"} <= inspector.landmarks
-    assert "#main" in inspector.skip_links
+    assert inspector.headings.count(1) == 1
+    for prev, nxt in zip(inspector.headings, inspector.headings[1:], strict=False):
+        assert nxt - prev <= 1, f"Skipped heading level in {inspector.headings}"
+
+    assert {"header", "nav", "main", "footer"} <= set(inspector.landmarks)
+    assert inspector.landmarks["main"] == "main-content"
+    assert inspector.nav_aria_label
+    assert "#main-content" in inspector.skip_links
 
     assert inspector.controls, "Expected form controls in index.html"
     for tag, control_id in inspector.controls:
@@ -80,16 +93,33 @@ def test_index_html_accessibility_and_csp_hygiene() -> None:
             f"Control <{tag} id='{control_id}'> has no matching <label for='{control_id}'>"
         )
 
-    assert inspector.role_status_count == 1
-    assert inspector.role_alert_count == 1
+    for src, alt in inspector.images:
+        assert alt and alt.strip(), f"Image '{src}' must have non-empty alt text"
+
+    assert inspector.status_live_modes == ["polite"]
+    assert inspector.alert_live_modes == ["assertive"]
     assert inspector.inline_style_found is False
     assert inspector.inline_event_found is False
     assert inspector.inline_script_found is False
 
 
-def test_js_modules_under_300_lines_and_no_inner_html() -> None:
+def test_css_and_js_wcag_and_csp_compliance() -> None:
+    css = _STYLES_CSS.read_text(encoding="utf-8")
+    assert ":focus-visible" in css
+    assert "prefers-reduced-motion: reduce" in css
+    assert "prefers-color-scheme: dark" in css
+    assert "max-width: 600px" in css
+
+    forbidden_js_patterns = (
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "eval(",
+        "new Function",
+    )
     for name in ("api.js", "views.js", "app.js"):
         source = (_JS_DIR / name).read_text(encoding="utf-8")
         line_count = len(source.splitlines())
         assert line_count < 300, f"{name} is {line_count} lines (must be < 300)"
-        assert "innerHTML" not in source
+        for pattern in forbidden_js_patterns:
+            assert pattern not in source, f"Forbidden DOM/CSP pattern '{pattern}' found in {name}"
