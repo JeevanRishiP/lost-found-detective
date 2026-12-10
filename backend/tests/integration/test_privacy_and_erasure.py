@@ -192,7 +192,7 @@ def test_erasure_withdraws_pending_match_and_blocks_active_verification(tmp_path
             n["type"] == "MATCH_WITHDRAWN" and n["match_id"] == match_id for n in claimant_notifs
         )
 
-        # Create a new FOUND item matching lost_id and start verification -> VERIFYING blocks delete
+        # Create a new FOUND item matching lost_id and verify submit-before-start -> 409
         found2 = client.post(
             "/api/v1/items",
             data={
@@ -207,6 +207,12 @@ def test_erasure_withdraws_pending_match_and_blocks_active_verification(tmp_path
             },
         ).json()
         match2_id = found2["matches"][0]["id"]
+        submit_before_start = client.post(
+            f"/api/v1/matches/{match2_id}/verify/submit",
+            json={"claimant_id": "claimant-match", "answers": ["ans1", "ans2", "ans3"]},
+        )
+        assert submit_before_start.status_code == 409
+
         start = client.post(
             f"/api/v1/matches/{match2_id}/verify/start",
             json={"claimant_id": "claimant-match"},
@@ -222,3 +228,99 @@ def test_erasure_withdraws_pending_match_and_blocks_active_verification(tmp_path
             blocked.json()["detail"] == "This item is in an active ownership check or handover. "
             "Finish or wait for it to expire before deleting."
         )
+
+
+def test_erasure_keeps_other_item_matched_if_another_active_match_exists(tmp_path: Path) -> None:
+    client, app = _make_client(tmp_path)
+    with client:
+        now = datetime.now(UTC)
+        # Create LOST first, then two matching FOUND items -> reverse matching + multi-match
+        lost = client.post(
+            "/api/v1/items",
+            data={
+                "type": "LOST",
+                "reporter_id": "claimant-multi",
+                "title": "Black Sony WH-1000XM5 Headphones",
+                "description": "Lost matte black Sony WH-1000XM5 headphones in Main Library.",
+                "category": "ELECTRONICS",
+                "location_label": "Main Library",
+                "event_timestamp": (now - timedelta(hours=2)).isoformat(),
+                "consent": "true",
+            },
+        ).json()["item"]
+
+        found1 = client.post(
+            "/api/v1/items",
+            data={
+                "type": "FOUND",
+                "reporter_id": "finder-multi-1",
+                "title": "Black Sony WH-1000XM5 Headphones",
+                "description": "Found matte black Sony WH-1000XM5 headphones in Main Library.",
+                "category": "ELECTRONICS",
+                "location_label": "Main Library",
+                "event_timestamp": (now - timedelta(hours=1)).isoformat(),
+                "consent": "true",
+            },
+        ).json()
+        found2 = client.post(
+            "/api/v1/items",
+            data={
+                "type": "FOUND",
+                "reporter_id": "finder-multi-2",
+                "title": "Black Sony WH-1000XM5 Headphones",
+                "description": "Found matte black Sony WH-1000XM5 headphones near Main Library.",
+                "category": "ELECTRONICS",
+                "location_label": "Main Library",
+                "event_timestamp": (now - timedelta(minutes=30)).isoformat(),
+                "consent": "true",
+            },
+        ).json()
+        match1_id = found1["matches"][0]["id"]
+        assert len(found2["matches"]) == 1
+
+        # Calling verify/start twice resumes the same session idempotently
+        s1 = client.post(
+            f"/api/v1/matches/{match1_id}/verify/start",
+            json={"claimant_id": "claimant-multi"},
+        )
+        s2 = client.post(
+            f"/api/v1/matches/{match1_id}/verify/start",
+            json={"claimant_id": "claimant-multi"},
+        )
+        assert s1.json()["verification_id"] == s2.json()["verification_id"]
+
+        # Delete found2 (PENDING) while lost still has match1 (VERIFYING) -> stays MATCHED
+        del2 = client.delete(
+            f"/api/v1/items/{found2['item']['id']}",
+            headers={"X-Reporter-ID": "finder-multi-2"},
+        )
+        assert del2.status_code == 200
+        assert client.get(f"/api/v1/items/{lost['id']}").json()["status"] == "MATCHED"
+
+        # GET /items/{lost_id}/matches skips the deleted counterpart found2 cleanly
+        remaining_matches = client.get(f"/api/v1/items/{lost['id']}/matches").json()
+        assert len(remaining_matches) == 1
+        assert remaining_matches[0]["id"] == match1_id
+
+        # Failing verification twice rejects match1; deleting found1 afterward succeeds
+        for _ in range(2):
+            client.post(
+                f"/api/v1/matches/{match1_id}/verify/submit",
+                json={"claimant_id": "claimant-multi", "answers": ["xx", "yy", "zz"]},
+            )
+        del1 = client.delete(
+            f"/api/v1/items/{found1['item']['id']}",
+            headers={"X-Reporter-ID": "finder-multi-1"},
+        )
+        assert del1.status_code == 200
+
+        # Missing image blob in storage returns 404 on /image
+        png = make_png_bytes()
+        with_img = client.post(
+            "/api/v1/items",
+            data={**_base_form(reporter_id="finder-img-gone"), "consent": "true"},
+            files={"image": ("gone.png", png, "image/png")},
+        ).json()["item"]
+        stored_item = app.state.container.repo._items[with_img["id"]]
+        app.state.container.storage._safe_path(stored_item.image_key).unlink()
+        assert client.get(f"/api/v1/items/{with_img['id']}/image").status_code == 404

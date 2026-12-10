@@ -39,6 +39,8 @@ def test_redact_pii_all_patterns_and_card_before_aadhaar() -> None:
 
 
 def test_redact_pii_card_19_digits_and_long_e164_phone() -> None:
+    assert redact_pii("") == ("", 0)
+
     cleaned, count = redact_pii("Card number 1234567890123456789 inside wallet")
     assert cleaned == "Card number [REDACTED_CARD] inside wallet"
     assert count == 1
@@ -71,7 +73,10 @@ def test_pin_generation_hash_and_constant_time_verify() -> None:
     assert verify_pin(pin, salt, digest, "wrong-pepper") is False
 
 
-def test_sliding_window_rate_limiter() -> None:
+def test_sliding_window_rate_limiter(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 100.0
+    monkeypatch.setattr("app.core.security.time.monotonic", lambda: now)
+
     limiter = SlidingWindowRateLimiter(limit_per_minute=2, enabled=True)
     limiter.check("127.0.0.1")
     limiter.check("127.0.0.1")
@@ -79,6 +84,12 @@ def test_sliding_window_rate_limiter() -> None:
         limiter.check("127.0.0.1")
     assert exc_info.value.status_code == 429
     assert int(exc_info.value.headers["Retry-After"]) >= 1
+
+    # Advance past 60s window -> expired entries are pruned and request succeeds
+    now = 161.0
+    limiter.check("127.0.0.1")
+    limiter.reset()
+    limiter.check("127.0.0.1")
 
     disabled = SlidingWindowRateLimiter(limit_per_minute=1, enabled=False)
     disabled.check("127.0.0.1")

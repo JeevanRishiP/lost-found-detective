@@ -159,3 +159,52 @@ def test_items_filtering_pagination_and_validation_errors(tmp_path: Path) -> Non
         missing = client.get("/api/v1/items/does-not-exist")
         assert missing.status_code == 404
         assert missing.headers["content-type"].startswith("application/problem+json")
+
+        # Additional field validation errors (short title, desc, location, long note, naive ts)
+        invalid_form = client.post(
+            "/api/v1/items",
+            data={
+                "type": "FOUND",
+                "reporter_id": "finder-val",
+                "title": "ab",
+                "description": "too short",
+                "location_label": "xy",
+                "event_timestamp": "2026-12-10T10:00:00",
+                "private_note": "x" * 301,
+                "consent": "true",
+            },
+        )
+        assert invalid_form.status_code == 422
+        invalid_fields = {fe["field"] for fe in invalid_form.json()["field_errors"]}
+        assert {
+            "title",
+            "description",
+            "location_label",
+            "event_timestamp",
+            "private_note",
+        } <= invalid_fields
+
+        # Whitespace private_note + empty upload filename/bytes -> 201 with has_image=False
+        empty_upload = client.post(
+            "/api/v1/items",
+            data={
+                "type": "FOUND",
+                "reporter_id": "finder-empty-file",
+                "title": "Black Keychain Fob",
+                "description": "Found a black keychain fob near the Cafeteria desk.",
+                "location_label": "Cafeteria",
+                "event_timestamp": datetime.now(UTC).isoformat(),
+                "private_note": "   ",
+                "consent": "true",
+            },
+            files={"image": ("", b"", "application/octet-stream")},
+        )
+        assert empty_upload.status_code == 201
+        assert empty_upload.json()["item"]["has_image"] is False
+
+        # Non-list answers on verify/submit -> 422
+        non_list_verify = client.post(
+            "/api/v1/matches/m1/verify/submit",
+            json={"claimant_id": "claimant-1", "answers": "not-a-list"},
+        )
+        assert non_list_verify.status_code == 422

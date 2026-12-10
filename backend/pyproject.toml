@@ -35,3 +35,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 asyncio_mode = "auto"
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]

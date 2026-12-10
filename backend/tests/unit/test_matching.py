@@ -120,6 +120,23 @@ def test_stage1_category_other_and_status_filters(base_timestamp) -> None:
     )
     assert passes_stage1(lost, same_type)[0] is False
 
+    recovered_lost = make_item(
+        item_id="lost-rec",
+        item_type=ItemType.LOST,
+        category=ItemCategory.BAG,
+        status=ItemStatus.RECOVERED,
+        event_timestamp=base_timestamp,
+    )
+    assert passes_stage1(recovered_lost, found_bag)[0] is False
+
+    elec_lost = make_item(
+        item_id="lost-elec",
+        item_type=ItemType.LOST,
+        category=ItemCategory.ELECTRONICS,
+        event_timestamp=base_timestamp,
+    )
+    assert passes_stage1(elec_lost, found_bag)[0] is False
+
 
 def test_stage2_score_math_and_attribute_renormalization(base_timestamp) -> None:
     assert cosine_similarity([1.0, 0.0], [1.0, 0.0]) == pytest.approx(1.0)

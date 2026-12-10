@@ -43,10 +43,24 @@ def test_http_error_paths_return_rfc7807(tmp_path: Path) -> None:
         assert err_422.headers["content-type"].startswith("application/problem+json")
         assert len(err_422.json()["field_errors"]) >= 1
 
-        # 404 on missing image, matches, trace, and notification
+        # 404 on missing image, matches, trace, verify/start, handover/confirm, and notification
         assert client.get("/api/v1/items/missing/image").status_code == 404
         assert client.get("/api/v1/items/missing/matches").status_code == 404
         assert client.get("/api/v1/matches/missing/trace").status_code == 404
+        assert (
+            client.post(
+                "/api/v1/matches/missing/verify/start",
+                json={"claimant_id": "user-1"},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/api/v1/matches/missing/handover/confirm",
+                json={"finder_id": "user-1", "pin": "123456"},
+            ).status_code
+            == 404
+        )
         notif_missing = client.patch(
             "/api/v1/notifications/missing/read",
             json={"user_id": "user-1"},
